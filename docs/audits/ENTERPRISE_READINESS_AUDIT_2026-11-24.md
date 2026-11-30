@@ -1120,6 +1120,26 @@ AUD-004 PR #71 remains blocked. Monitoring PR #106 remains draft/unmerged pendin
 5. Add failure-injection tests where tenant N fails after earlier tenants succeed, canary validation fails, backup/preflight fails, and a second rollout races. Assert accurate durable per-tenant status and that the endpoint cannot silently bypass the staged process.
 6. Demonstrate a disposable multi-tenant rollout with one intentionally failing tenant, recovery/retry, and verified schema parity and application health for every tenant before release approval.
 
+### ER-053 — SaaS billing webhook changes tenant suspension without synchronizing federation access
+
+**Severity: P2 / Moderate**
+
+**Evidence:**
+- `backend/control_plane/api/routers/saas_billing.py` handles Stripe `invoice.payment_failed` and `customer.subscription.deleted` by setting `TenantRegistry.is_active = False` and committing. It does not locate or deactivate the corresponding control-plane `FederatedNode`.
+- The same webhook handles `invoice.payment_succeeded` by setting `TenantRegistry.is_active = True` and committing, but does not reactivate the corresponding `FederatedNode`.
+- The explicit operator circuit-breaker route `PATCH /api/tenants/{slug}/status` in `backend/control_plane/api/routers/fleet_ops.py` updates both `TenantRegistry.is_active` and the matching `FederatedNode.is_active` in one control-plane transaction. The Stripe webhook does not use that shared lifecycle operation.
+- Federation authentication in `backend/core/dependencies.py:get_federated_node` checks `FederatedNode.api_key_hash` and `FederatedNode.is_active`; it does not consult `TenantRegistry.is_active`.
+- The inspected `tests/test_13_control_plane_and_executive_analytics.py` covers manual tenant suspend/reactivate and fleet sync, but does not exercise Stripe billing webhook suspension/reactivation or assert registry/node state parity.
+
+**Impact:** A payment-failure or subscription-deletion webhook can suspend ordinary tenant routing while leaving its federation node active in the control plane. Conversely, a later successful payment can reactivate ordinary tenant routing while leaving federation disabled if the node was already inactive. This creates inconsistent access state across tenant and federation entry points and can leave partner/branch federation unavailable after billing recovery. The source review does not establish a production incident or prove that an inactive tenant can reach clinical federation handlers, which also resolve tenant context.
+
+**Required closure evidence:**
+1. Centralize tenant lifecycle transitions so billing webhooks, operator controls, and other suspension sources update the tenant registry and federation node consistently in one transaction or through a durable, retryable state-transition workflow.
+2. Define explicit behavior for payment recovery when the tenant was manually suspended for a separate security or operational reason; billing success must not blindly override an independent suspension reason.
+3. Make federation authorization enforce the authoritative tenant lifecycle state, with fail-closed behavior during inconsistent or unavailable control-plane state.
+4. Add signed-webhook tests for payment failure, subscription deletion, payment recovery, duplicate/out-of-order events, manual suspension precedence, and control-plane persistence failure. Assert registry/node state parity and federation authentication outcomes.
+5. Add monitoring/reconciliation for lifecycle-state drift and demonstrate recovery from a deliberately inconsistent registry/node state.
+
 ## 10. Next audit pass
 
 The next pass should inspect credential rotation consistency, federation client registration against provisioned tenants, and the operational safety of fleet-wide maintenance/migration actions, then turn each P0/P1 finding into a narrowly scoped implementation/review work item with:
