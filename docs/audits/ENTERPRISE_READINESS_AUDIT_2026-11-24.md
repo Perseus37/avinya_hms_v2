@@ -1647,3 +1647,25 @@ Do not bundle the AUD-004 identity redesign, privacy enforcement, payment gates,
 5. Add tests proving that initial login cannot reach normal application access before rotation, that the challenge cannot be replayed or used across tenants/users, and that MFA remains mandatory for the privileged account after rotation.
 
 **Disposition:** This concerns the initial tenant superuser created by the bootstrap/seed path and the mismatch between the documented one-time password intent and enforced login lifecycle. It is distinct from ER-072 (staff provisioning credentials), ER-071 (account-unlock token replay), ER-056 (break-glass password reset and tenant administrator status), ER-065 (tenant reactivation restoring prior sessions), and ER-074 (control-plane operator CLI role changes). It does not claim that MFA is disabled; privileged MFA is configured as required in the inspected production example.
+
+### ER-076 — Emergency tenant-admin reset commits credentials before its control-plane audit record
+
+**Severity: P2 / Moderate**
+
+**Evidence:**
+- `backend/control_plane/api/routers/fleet_ops.py`, `emergency_reset_tenant_admin_password()`, first opens a session against the tenant database, changes the selected administrator's password, updates status and password-change timestamp, deletes the administrator's `AuthSession` and `PasswordResetToken` rows, and commits the tenant transaction.
+- Only after that tenant commit succeeds does the handler add `ControlPlaneAuditLog(action="BREAK_GLASS_ADMIN_RESET", ...)` to the separate control-plane session and commit it.
+- The two commits are not part of a distributed transaction or an outbox/reconciliation workflow. If the control-plane audit insert/commit fails after the tenant commit, the password reset and session invalidation remain committed while the audit event is absent. The handler can return an error even though the credential mutation already took effect.
+- The endpoint does have meaningful access controls: `verify_control_plane_secret`, `require_operator_role("support", "ops", "superadmin")`, and `_verify_vendor_key()`. The named control-plane operator session is MFA-authenticated. This finding is not a claim that those gates are bypassed.
+- The inspected `tests/test_17_zero_touch_admin_and_control_plane.py` and `tests/test_33_control_plane_operator_auth.py` do not exercise failure between the tenant commit and control-plane audit commit, or assert reconciliation of a reset whose audit write fails.
+
+**Impact:** A break-glass administrator credential change can take effect without its expected durable control-plane audit event if the second transaction fails. This weakens accountability for a high-impact recovery action and can leave the caller uncertain whether the reset succeeded. This is a source-level failure mode; no production audit loss or recovery incident is asserted.
+
+**Required closure evidence:**
+1. Introduce a durable, recoverable operation record before mutating the tenant credential, with a unique operation ID and explicit pending/completed/failed state; or use an outbox/reconciliation design that guarantees every committed tenant reset is eventually represented in the control-plane audit ledger.
+2. Record the initiating named operator, target tenant and user ID, action, timestamp, reason/incident reference, and operation ID. Never persist the generated password or recovery secret in audit details.
+3. Define deterministic retry and reconciliation behavior for failures before tenant commit, after tenant commit, and during control-plane audit persistence; avoid silently repeating a credential reset on retry.
+4. Return an operation status that distinguishes completed reset from pending audit reconciliation; do not report a simple failure that leaves the caller unable to determine whether the password changed.
+5. Add fault-injection tests that force control-plane audit commit failure after tenant commit, prove the credential/session changes and pending operation are discoverable, and prove reconciliation creates exactly one attributable audit event.
+
+**Disposition:** This finding concerns the cross-database transaction boundary between the tenant credential reset and its control-plane audit record. It is distinct from ER-050 (federation credential revocation split across tenant/control-plane commits), ER-056 (the reset can reactivate suspended/deactivated accounts), ER-067 (SIEM event coverage), and ER-074 (control-plane operator role changes). It does not assert that the emergency reset endpoint lacks authentication, vendor-key validation, or session invalidation.
