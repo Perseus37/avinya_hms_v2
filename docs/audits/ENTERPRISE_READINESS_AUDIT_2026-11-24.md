@@ -1035,9 +1035,32 @@ AUD-004 PR #71 remains blocked. Monitoring PR #106 remains draft/unmerged pendin
 5. Add an operational audit record with initiating operator, source tenant, target sandbox, planned outage/maintenance reference, start/end times, termination counts, and final health verification.
 
 
+
+### ER-049 — Global MPI operator lookup returns pointers for suspended tenants and inactive patients
+
+**Severity: P2 / Moderate**
+
+**Evidence:**
+- `backend/control_plane/api/routers/fleet_ops.py` exposes `GET /mpi/lookup`, protected by the control-plane secret, vendor master key, and `support` or `superadmin` operator role, with a mandatory justification and an audit-log entry.
+- The endpoint queries `GlobalPatientPointer` by phone hash, ABHA number, or source MRN and returns every match, including branch code, subdomain slug, source MRN, ABHA number, critical-allergy flag, and last clinical update timestamp.
+- The query does not join/filter against `TenantRegistry.is_active`, nor does it verify that the source patient remains active in the tenant database before returning pointer metadata.
+- Tenant suspension sets `TenantRegistry.is_active=False` and disables the corresponding `FederatedNode`, but does not remove or mark the branch's global patient pointers as unavailable. The tenant resolver blocks normal tenant routing for suspended tenants.
+- The federation patient discovery route does filter source tenant registries to active tenants and verifies that the source patient is active before using a pointer. That protection is not applied to the separate control-plane MPI operator lookup.
+- The inspected MPI/federation tests cover pointer creation and federation flows, but no test was found asserting that operator MPI lookup suppresses pointers belonging to suspended tenants or inactive patients.
+
+**Impact:** A privileged support/operator lookup can continue returning patient-linked identifiers and stale clinical-index metadata for a suspended branch or a patient no longer active at the source. The justification and audit log are useful controls, but they do not establish that the returned pointer remains eligible for disclosure or operationally routable. This does not establish access to the underlying tenant clinical record or an actual disclosure event.
+
+**Required closure evidence:**
+1. Define the intended support workflow for suspended tenants and inactive patients; default to excluding them from ordinary MPI lookup.
+2. Join the lookup to active tenant registry state and apply an authoritative patient-active/retention eligibility check before returning patient-linked fields.
+3. If a narrowly approved archival/recovery workflow must inspect retired pointers, separate it from ordinary MPI lookup with a distinct permission, explicit purpose, stronger audit detail, and minimized response fields.
+4. Add tests for suspended tenants, disabled federation nodes, inactive patients, stale/deleted tenant databases, and authorized archival exceptions; assert that ordinary lookup returns no patient-linked metadata for ineligible sources.
+5. Define pointer invalidation/retention behavior when a patient is deactivated, a branch is suspended, or a tenant is retired, while preserving legally required audit and retention records.
+
+
 ## 10. Next audit pass
 
-The next pass should inspect tenant deprovisioning and archival, sandbox lifecycle cleanup, and the operational safety of fleet-wide maintenance/migration actions, then turn each P0/P1 finding into a narrowly scoped implementation/review work item with:
+The next pass should inspect patient-pointer invalidation, tenant suspension and archival disclosure boundaries, and the operational safety of fleet-wide maintenance/migration actions, then turn each P0/P1 finding into a narrowly scoped implementation/review work item with:
 - accountable engineering, security, clinical, privacy/legal, and operations owners;
 - exact source files and threat/workflow boundaries;
 - tests and negative tests;
