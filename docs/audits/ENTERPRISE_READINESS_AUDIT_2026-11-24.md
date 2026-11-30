@@ -1364,3 +1364,28 @@ Do not bundle the AUD-004 identity redesign, privacy enforcement, payment gates,
 6. Ensure off-host copies preserve the manifest and catalog identity, and verify them after transfer and during restore.
 
 **Disposition:** Treat current filename-based inventory as an operational convenience, not proof of backup provenance. This finding complements ER-059 (historical backup-key availability), ER-060 through ER-062 (restore security, fencing, and schema readiness), but addresses the independent absence of authenticated artifact identity and source provenance.
+
+### ER-064 — Backup retention is undefined and the local filesystem vault does not provide production WORM protection
+
+**Severity: P1 / High**
+
+**Evidence:**
+- `backend/scripts/backup_service.py`: the backup cycle creates timestamped encrypted dumps and SHA-256 sidecars, then replicates them when configured. The inspected service has no retention policy, expiry metadata, age/count pruning, deletion workflow, or retention enforcement. No retention configuration is consumed by the service.
+- `backend/control_plane/api/routers/fleet_ops.py`: the backup listing route enumerates files by tenant database-name glob and filesystem mtime; the manual backup route creates a new artifact. No controlled retention/deletion route or lifecycle state was found in the inspected router.
+- The `--vault-mode` path in `backup_service.py` copies artifacts from `/source` into `/vault/immutable` and applies `chmod 0400` to the copy and checksum. This is an ordinary filesystem permission change, not storage-enforced WORM/object-lock retention. A privileged process, host/root operator, or storage administrator can change permissions or delete the files; no retention lock or independently administered immutable storage policy is configured by this code.
+- `docker-compose.yml` defines the `backup-vault` service and mounts `hms_backups` read-only as its source and `hms_vault_storage` as its destination. The same compose file mounts `hms_backups` into API, worker, and onboarding services with write access.
+- `docker-compose.prod.yml` does not define a `backup-vault` service or mount a separate immutable vault volume. Production API, worker, and onboarding services share the `hms_backups` volume; API and worker mounts are writable. The production compose configuration therefore does not deploy the repository's local vault sidecar.
+- The vault sidecar has healthcheck disabled, and the inspected implementation has no durable per-artifact sealing/replication state or alert for a vault that stops copying.
+
+**Impact:** The repository does not establish enforceable backup retention or a production-grade immutable recovery copy. Backups can accumulate without governed expiry/capacity controls, while the local vault's read-only file mode does not resist privileged deletion or tampering. The production compose topology provides no separately mounted WORM vault at all. This weakens ransomware, malicious-operator, accidental-deletion, and storage-corruption recovery assurance. These are configuration/source-review findings; no deployed environment, actual deletion, or production incident is asserted.
+
+**Required closure evidence:**
+1. Define approved retention tiers and legal/operational holds (for example, daily/weekly/monthly policy as approved by the organization), with explicit ownership, expiry calculation, and auditable exceptions. Do not invent a retention duration in code without approved policy.
+2. Implement lifecycle states and a controlled pruning process that verifies minimum recoverable restore points, legal holds, off-host replication, and successful integrity checks before deletion.
+3. Deploy an independently administered immutable storage target in the production topology, using provider-enforced object lock/WORM retention or equivalent storage controls—not chmod alone.
+4. Separate backup-writer, vault-replication, restore-reader, and retention-administrator privileges; application/API/worker credentials must not be able to delete or shorten retention on sealed copies.
+5. Verify immutability with negative tests using the actual production storage policy and identities: overwrite, delete, shorten retention, alter metadata, and privileged application credential attempts must be denied during the retention period.
+6. Add monitored vault health, replication lag, missing-copy detection, capacity alerts, retention-policy drift alerts, and tamper/deletion alerts.
+7. Run scheduled restore drills from the immutable off-host copy and preserve signed evidence of artifact identity, integrity, restore result, achieved RPO/RTO, and retention state.
+
+**Disposition:** Do not describe the current local `chmod 0400` vault as WORM or count it as a production immutable backup control. This finding complements ER-006, ER-045, ER-046, and ER-063 but specifically addresses retention enforcement and storage-level immutability.
