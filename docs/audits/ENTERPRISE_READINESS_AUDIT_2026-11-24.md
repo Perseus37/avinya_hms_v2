@@ -1317,3 +1317,27 @@ Do not bundle the AUD-004 identity redesign, privacy enforcement, payment gates,
 5. Add tests that create a backup, rotate the tenant key, and successfully restore both pre-rotation and post-rotation snapshots; include interrupted rotation, missing key version, key-vault outage, and retention-expiry cases.
 6. Require explicit per-key selection and confirmation for each credential type; do not default all three rotation flags to true. A backup-only rotation must not also rotate JWT and federation credentials. Require an audited recovery-readiness check before completing backup-key rotation.
 7. Extend rotation tests to verify that old tenant JWTs are rejected after JWT-key rotation, a fresh password/MFA login succeeds with the new key, and the old `AuthSession` rows cannot be used to refresh or authenticate. Reconcile or explicitly mark the now-unusable session rows as invalidated so session inventory does not misleadingly retain them as active.
+
+### ER-062 — Restore completion is reported without verifying the restored tenant schema against the running release
+
+**Severity: P1 / High**
+
+**Evidence:**
+- `backend/control_plane/api/routers/fleet_ops.py`, `restore_tenant_from_snapshot()` / `_execute_restore()`: after the mandatory safety snapshot, the task calls `restore_encrypted_backup()` and records `RESTORE_COMPLETED` when that function returns. No tenant migration, Alembic-head comparison, ORM schema-diff check, tenant-identity check, or application-level smoke test is run before recording completion.
+- `backend/scripts/restore_tenant.py`, `restore_encrypted_backup()`: success is determined by `pg_restore` returning exit code zero. The helper does not inspect the restored database's Alembic revision or schema after restore.
+- `backend/scripts/migrate.py` already provides `validate_tenant_database_url()`, which requires the database revision to equal the checked-in Alembic head and compares the live schema with current ORM metadata. The restore workflow does not invoke it or an equivalent recovery validation.
+- `backend/main.py` startup lifespan validates the cryptographic master key and then yields; it does not validate tenant database revisions. `/health/ready` checks database connectivity and Redis availability, not schema compatibility.
+- The restore task's completion audit event therefore establishes only that `pg_restore` returned success, not that the restored database is compatible with the deployed application release or safe to serve.
+
+**Impact:** Restoring a snapshot created before later schema migrations can leave a structurally valid but older tenant database behind the current application code. The task can record `RESTORE_COMPLETED`, while the tenant remains routable and the readiness probe can pass on simple connectivity. Subsequent requests may fail on missing columns/tables or encounter incompatible data semantics. This is a source-level recovery assurance gap; no production restore incident is asserted.
+
+**Required closure evidence:**
+1. Keep the tenant fenced throughout restore and all post-restore validation (also see ER-061).
+2. Verify restored database identity against the intended tenant registry entry and reject a dump that belongs to a different tenant/branch/database identity.
+3. Compare the restored Alembic revision with the release's expected revision; apply only an explicitly approved, compatible migration plan or leave the tenant fenced for operator intervention.
+4. Run schema-diff validation against the deployed ORM metadata and verify critical identity, authorization, audit, clinical, financial, and federation tables/constraints.
+5. Perform application-level smoke checks against the restored database, including authentication/session invalidation, representative read/write transactions, and required background-worker access.
+6. Record distinct restore states such as RESTORED, MIGRATING, VALIDATING, READY, and FAILED with snapshot identity, source revision, target release revision, validation evidence, actor, and timestamps.
+7. Add disposable-PostgreSQL tests restoring both current-head and older-revision snapshots; prove an incompatible restore never becomes READY and that successful recovery requires validated migration and smoke-test evidence.
+
+**Disposition:** Do not treat a zero exit code from `pg_restore` as proof that a tenant is ready to re-enter service. This finding is separate from ER-045's mocked restore-drill certification gap, ER-060's rollback of authentication/session state, and ER-061's missing traffic fence during destructive restore.
