@@ -1461,3 +1461,26 @@ Do not bundle the AUD-004 identity redesign, privacy enforcement, payment gates,
 7. Reconcile application logs, audit ledgers, and SIEM exports; document retention, clock synchronization, alert rules, delivery monitoring, and incident-response ownership.
 
 **Disposition:** The existing privacy/break-glass/breach/retention SIEM stream is useful but must not be described as comprehensive security-event coverage. This finding is distinct from ER-005 (tamper resistance of audit records), ER-018 (federation purpose and actor authorization), and ER-064 (backup retention/WORM controls).
+
+
+### ER-068 — Legacy static control-plane credentials produce non-individual audit attribution
+
+**Severity: P2 / Moderate**
+
+**Evidence:**
+- `backend/control_plane/services/auth.py` permits the legacy `X-Control-Plane-Secret` path when `CONTROL_PLANE_LEGACY_MASTER_KEY_ENABLED` is true. The setting defaults to false in `backend/core/config.py`, so this finding is conditional on explicitly enabling the compatibility path.
+- Named operator bearer sessions are resolved in `backend/control_plane/app.py`; middleware sets the `control_plane_actor` context variable to the authenticated operator email, and the `ControlPlaneAuditLog` `before_insert` listener copies that value into the audit row. This provides individual attribution on the named-operator path.
+- When no named operator identity is present, `ControlPlaneAuditLog.actor` uses its model default `VENDOR_CONSOLE`. The cross-tenant MPI lookup handler explicitly uses `request.state.operator_email` or the fallback literal `VENDOR_MASTER_KEY`.
+- Consequently, operations accepted through the enabled legacy static-secret path can be recorded under a shared credential label rather than an individual operator. The schema stores a string actor, not a required operator ID or stable service-principal ID.
+- `tests/test_33_control_plane_operator_auth.py` verifies that manually setting the actor context variable results in the expected email attribution. The inspected test does not establish a fail-closed audit attribution rule for legacy-secret requests or test that a static credential cannot produce an apparently human-attributed record.
+
+**Impact:** Where legacy static credentials remain enabled, audit records cannot reliably distinguish which human used the shared credential. This weakens accountability and investigation for tenant suspension/reactivation, key rotation, emergency admin reset, entitlement changes, backup operations, sandbox cloning, and cross-tenant MPI lookups. The named MFA operator path is not affected by this specific default-actor gap. The configuration default is disabled; no claim is made that the legacy path is enabled in a deployed environment.
+
+**Required closure evidence:**
+1. Keep legacy static-key authentication disabled in production and add a deployment/configuration assertion that fails closed if enabled outside an explicitly approved migration window.
+2. If compatibility access is temporarily retained, attribute events to a separately provisioned, named service principal and record the authentication method; do not present a shared key label as a human identity.
+3. Prefer a required immutable operator ID plus snapshot display identity, or a stable workload-principal ID, in the control-plane audit schema. Keep actor identity distinct from role and credential type.
+4. Add request/correlation ID, authentication method, target, action result, and approval/justification references to privileged-operation events; ensure secrets and bearer tokens are never logged.
+5. Add tests for named operator attribution, legacy-key disabled-by-default and rejection, explicit temporary legacy mode attribution, missing actor fail-closed behavior, and cross-tenant MPI lookup attribution.
+
+**Disposition:** This finding concerns individual attribution when the legacy static credential compatibility path is enabled. It is distinct from ER-067 (event coverage), ER-005 (raw-SQL audit immutability), and ER-055 (operator-role authorization on tenant status changes).
