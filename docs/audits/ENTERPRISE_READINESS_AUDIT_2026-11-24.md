@@ -1078,6 +1078,27 @@ AUD-004 PR #71 remains blocked. Monitoring PR #106 remains draft/unmerged pendin
 4. Add operational alerting for incomplete cross-database revocation and a documented emergency disable path.
 
 
+### ER-051 — Federation client re-registration can return a key that the control plane does not accept
+
+**Severity: P2 / Moderate**
+
+**Evidence:**
+- `backend/domains/federation/router.py` implements `POST /api/federation/clients`. When no tenant-local `FederatedClient` exists for the current branch, it generates a new API key, stores its hash in the tenant database, and commits that database.
+- The handler then looks up the control-plane `FederatedNode`. It creates and commits a node only when none exists. If a node already exists, the handler does not update its key prefix, hash, or active state, but still returns the newly generated raw key with HTTP 201.
+- `backend/core/dependencies.py:get_federated_node` authenticates federation requests using the control-plane `FederatedNode.api_key_hash` and `is_active`; the newly inserted tenant-local key is not the authentication authority. Therefore, when the control-plane node already exists with a different hash, the newly returned key will fail authentication.
+- This drift state is operationally plausible when a tenant database is restored from a point that does not contain the current federation client while the control-plane node remains current. `backend/scripts/restore_tenant.py` restores the tenant database and optionally changes deployment mode, but does not reconcile the restored `FederatedClient` with the control-plane `FederatedNode`.
+- The control-plane key-rotation path in `backend/control_plane/api/routers/fleet_ops.py` also updates the tenant-local client only if one already exists; it does not recreate a missing tenant-local client.
+- The inspected tests in `tests/test_07_federation_and_backups.py` cover successful registration and revocation, and multi-branch federation using newly registered keys. They do not cover re-registration with an existing control-plane node and missing tenant-local client, nor assert that every returned registration key authenticates through the real control-plane dependency.
+
+**Impact:** After a tenant restore or equivalent cross-database drift, an administrator can receive a successful registration response containing a newly generated credential that cannot authenticate. The tenant-local and control-plane records remain inconsistent, and no inspected repair/reconciliation workflow corrects the mismatch. This is an availability and operational-integrity defect; the source review does not establish unauthorized access or a production incident. It is distinct from ER-050, which concerns revocation ordering and partial failure, and ER-047, which concerns initial provisioning reservation and orphaned databases.
+
+**Required closure evidence:**
+1. Make registration reconcile an existing control-plane node atomically or through a durable, retryable cross-database operation; do not return a raw key until the control-plane authentication authority durably accepts its hash.
+2. Define explicit conflict behavior for active existing credentials (rotate, preserve, or reject) and ensure the API response accurately reflects the resulting credential state.
+3. Add a reconciliation operation for restore and recovery workflows that compares tenant-local and control-plane branch identity, active state, prefix, and credential version without exposing hashes or raw secrets.
+4. Add tests for missing tenant-local client with an existing control-plane node, stale local hash, inactive control-plane node, control-plane commit failure, restore-to-older-snapshot, and retry/reconciliation. For every successful registration response, verify the returned key authenticates through the real federation dependency.
+5. Record and alert on unresolved credential drift, and include reconciliation status in tenant restore completion criteria.
+
 ## 10. Next audit pass
 
 The next pass should inspect credential rotation consistency, federation client registration against provisioned tenants, and the operational safety of fleet-wide maintenance/migration actions, then turn each P0/P1 finding into a narrowly scoped implementation/review work item with:
