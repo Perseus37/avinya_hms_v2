@@ -1602,3 +1602,26 @@ Do not bundle the AUD-004 identity redesign, privacy enforcement, payment gates,
 5. Add tests for successful grant, replacement, removal, denied escalation, actor attribution, rollback/transaction failure, and tenant isolation; prove the audit event survives and matches the committed authorization state.
 
 **Disposition:** This finding concerns the absence of durable history for permission-to-role mapping changes. It is distinct from ER-005 (tamper resistance of existing audit ledgers), ER-067 (SIEM coverage of authentication and administrative activity), ER-068 (conditional legacy control-plane credential attribution), and ER-058 (control-plane operator role default mismatch).
+
+### ER-074 — Control-plane operator role changes bypass the audit ledger and retain active sessions
+
+**Severity: P2 / Moderate**
+
+**Evidence:**
+- `backend/scripts/create_control_plane_operator.py` exposes an `--update-role` mode. It loads an operator by email, assigns the requested role (`superadmin`, `ops`, `support`, `billing`, or `viewer`), and commits the change.
+- That path does not create a `ControlPlaneAuditLog` entry, record the initiating OS/operator identity, require a change reference/second approver, or revoke the target's `ControlPlaneOperatorSession` rows.
+- `backend/control_plane/services/auth.py`, `authenticate_operator_token()`, validates the existing session and then reads the operator's current role from the database on each request. It returns the updated role without requiring a new password/MFA ceremony or creating a new session.
+- `backend/control_plane/app.py` middleware places that current role into request context for authorization. Thus an already active MFA-authenticated session is immediately granted a newly promoted role after the CLI role update; conversely, demotion takes effect on the next request, but the session itself remains valid.
+- The API middleware attributes API-created audit events to the named operator email, but the CLI update path bypasses that request context and the audit insertion mechanism.
+- `tests/test_33_control_plane_operator_auth.py` covers MFA login, logout revocation, role/key scoping, and named-operator audit attribution. The inspected tests do not cover CLI role-change audit, approval, or session reauthentication/revocation.
+
+**Impact:** A privileged host/DB operator can promote an existing operator (including to `superadmin`) without a durable application audit event or renewed MFA authentication. The target's previously issued session inherits the new privileges immediately. This is a source-level governance and session-assurance gap; it does not establish that the CLI has been used improperly or that host/DB access is externally exposed.
+
+**Required closure evidence:**
+1. Route role changes through a controlled, auditable administrative workflow or make the CLI emit an immutable audit event with authenticated initiator identity, target, old/new role, timestamp, reason/change ticket, and execution channel.
+2. Require explicit privileged approval/dual control for promotion to `superadmin` and other high-impact roles; protect the bootstrap/recovery path separately.
+3. Revoke all target operator sessions and require fresh password plus MFA after any role change, especially privilege elevation. Alternatively, use a privilege epoch bound to sessions and reject sessions issued before the role change.
+4. Ensure role change and session revocation are atomic, with clear failure behavior and no partially applied state.
+5. Add tests for each role transition, existing-session elevation/demotion, revocation, audit actor attribution, approval policy, CLI/API parity, and transaction rollback.
+
+**Disposition:** This concerns control-plane operator role mutation through the privileged CLI and its effect on existing operator sessions. It is distinct from ER-057 (operator reactivation reviving sessions), ER-058 (database/ORM default mismatch), ER-067 (SIEM source coverage), and ER-068 (conditional legacy static-credential attribution).
