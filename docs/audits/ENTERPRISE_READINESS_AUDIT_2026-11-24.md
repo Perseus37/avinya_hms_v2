@@ -1580,3 +1580,25 @@ Do not bundle the AUD-004 identity redesign, privacy enforcement, payment gates,
 5. Add tests for expired/replayed invitations, wrong tenant/user/email, resend invalidation, deactivated users, forced first-login change, and absence of protected access before activation/rotation.
 
 **Disposition:** This is an application-level staff onboarding and initial-credential lifecycle gap. It is distinct from ER-071 (replayable account-unlock tokens), ER-056 (break-glass admin reset), ER-065 (tenant reactivation restoring old sessions), and ER-067 (SIEM event coverage). It does not claim that any deployed hospital currently distributes credentials insecurely.
+
+### ER-073 — Role-permission changes are not individually audited
+
+**Severity: P2 / Moderate**
+
+**Evidence:**
+- `backend/domains/identity/models.py`: `RolePermission`, the association model behind `role_permissions`, does not inherit `AuditMixin` and defines only `role_id` and `permission_id`. Unlike `UserRole`, it has no created/updated actor or timestamp fields.
+- `backend/domains/identity/auth_router.py`, `assign_role_permissions()`, replaces `role.permissions` with the submitted permission set and commits. The handler does not write a dedicated security/audit event describing the role, previous permission set, new permission set, actor, or reason.
+- `get_current_user()` populates `db.info["audit_user_id"]`, but the ORM audit listener applies to audited models; the `RolePermission` association rows are not an `AuditMixin` model. The current actor context therefore does not create an attributable audit record for this mapping change.
+- Role metadata itself is audited through `Role(AuditMixin, Base)`; user-to-role mappings use `UserRole(AuditMixin, Base)`. This finding is specifically the permission-to-role mapping, not all IAM changes.
+- `tests/test_02_iam_and_rbac_matrix.py` verifies superuser-only custom permission creation, denial of unheld permission grants, system-role protection, and role deletion safeguards. The inspected tests do not assert durable audit history for successful permission grants, replacements, or removals.
+
+**Impact:** A privileged administrator can change the effective authorization policy of a role without a durable, attributable record of which permissions were added or removed and who performed the change. Because the same role may be assigned to multiple staff members, an investigation cannot reliably reconstruct the permission set in force at a prior time from the current association table alone. This is a source-level auditability gap; no production misuse or incident is asserted.
+
+**Required closure evidence:**
+1. Persist role-permission grant/revoke events with actor identity, tenant/branch, role ID/code, permission ID/code, action, timestamp, request/correlation ID, and approved reason/change reference where required.
+2. Record the before-and-after permission set (or immutable individual grant/revoke events) transactionally with the mapping update; avoid relying on the current mutable association table as historical evidence.
+3. Ensure system-role changes and custom-role changes are both covered, with explicit privileged-action policy and separation-of-duties requirements for high-impact permissions.
+4. Extend the security-event/SIEM inventory so role-permission changes are queryable and exportable without exposing secrets.
+5. Add tests for successful grant, replacement, removal, denied escalation, actor attribution, rollback/transaction failure, and tenant isolation; prove the audit event survives and matches the committed authorization state.
+
+**Disposition:** This finding concerns the absence of durable history for permission-to-role mapping changes. It is distinct from ER-005 (tamper resistance of existing audit ledgers), ER-067 (SIEM coverage of authentication and administrative activity), ER-068 (conditional legacy control-plane credential attribution), and ER-058 (control-plane operator role default mismatch).
