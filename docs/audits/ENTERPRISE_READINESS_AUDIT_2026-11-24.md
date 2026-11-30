@@ -1201,6 +1201,27 @@ AUD-004 PR #71 remains blocked. Monitoring PR #106 remains draft/unmerged pendin
 4. Add tests for ACTIVE, LOCKED, SUSPENDED, and DEACTIVATED users; verify that only the approved lockout-recovery path changes status, and that sessions and reset/recovery credentials are invalidated according to policy.
 5. Record actor, target user ID, prior/new status, reason, incident/change reference, and approval evidence in the control-plane audit event.
 
+### ER-060 — Tenant snapshot restore can resurrect previously revoked tenant authentication sessions
+
+**Severity: P1 / High**
+
+**Evidence:**
+- `backend/control_plane/api/routers/fleet_ops.py` implements `POST /api/tenants/{slug}/backups/{filename}/restore` by restoring the selected encrypted PostgreSQL dump directly into the existing tenant database. Before the restore it creates a safety snapshot, but the restore path does not rotate the tenant JWT signing secret, invalidate authentication sessions after restore, or apply a post-restore session-revocation watermark.
+- `backend/domains/identity/models.py` stores `AuthSession` rows, including `token_id`, `expires_at`, and nullable `revoked_at`, in the tenant database. These rows are part of the tenant PostgreSQL dump and are therefore rolled back to the state captured by the selected snapshot.
+- The tenant JWT signing secret is stored separately in the control-plane `TenantRegistry.jwt_secret_key`. `backend/scripts/restore_tenant.py:26-78` restores only the target tenant database; it does not change that control-plane signing secret.
+- `backend/core/database.py:196-245` resolves the current tenant signing secret from the control-plane registry. `backend/core/dependencies.py:get_current_user` then accepts a JWT when its signature and tenant/branch claims are valid, its user is currently `ACTIVE`, and the matching restored `AuthSession` exists, is not revoked, and has not expired.
+- Consequently, a bearer token whose session was active at the snapshot point but revoked afterward can become valid again after restoring that snapshot, provided the token has not expired and its user is active in the restored database. The same rollback can also restore older user status/role state from the snapshot. No inspected restore test asserts that tokens revoked after the snapshot remain invalid after recovery.
+
+**Impact:** A disaster-recovery operation can roll back security state as well as clinical and operational data. Previously revoked bearer tokens may regain access, and subsequent account deactivation or privilege changes may be undone by restoring older tenant identity records. This is a source-level failure mode; no production restore or unauthorized access incident is asserted.
+
+**Required closure evidence:**
+1. Establish a restore-specific security epoch or equivalent control-plane revocation watermark that is not rolled back with the tenant database; reject all tokens issued before the post-restore epoch.
+2. As part of every restore, durably invalidate all tenant authentication sessions and relevant reset/recovery tokens after the database restore, or rotate the tenant JWT signing secret in a coordinated, audited operation. Do not rely solely on restored `AuthSession.revoked_at` values.
+3. Define whether account status, role grants, MFA enrollment/recovery state, and password changes newer than the selected snapshot must be preserved from a separate security ledger or explicitly re-reviewed before tenant access is re-enabled.
+4. Keep the tenant in a fail-closed maintenance/recovery state until restore integrity, schema compatibility, tenant identity, and post-restore authentication checks pass.
+5. Add disposable-PostgreSQL failure/recovery tests: issue a token, take a snapshot, revoke the session and/or deactivate the user after the snapshot, restore the snapshot, and prove the old token remains rejected; prove fresh login/MFA produces a valid new token and that intended current account restrictions remain enforced.
+6. Record the restore's selected recovery point, pre/post security epoch, session invalidation outcome, schema revision, and independent verification in a durable recovery record. Alert and block completion if any step fails.
+
 ## 10. Next audit pass
 
 The next pass should inspect credential rotation consistency, federation client registration against provisioned tenants, and the operational safety of fleet-wide maintenance/migration actions, then turn each P0/P1 finding into a narrowly scoped implementation/review work item with:
