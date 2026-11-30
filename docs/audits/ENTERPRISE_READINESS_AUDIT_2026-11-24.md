@@ -1341,3 +1341,26 @@ Do not bundle the AUD-004 identity redesign, privacy enforcement, payment gates,
 7. Add disposable-PostgreSQL tests restoring both current-head and older-revision snapshots; prove an incompatible restore never becomes READY and that successful recovery requires validated migration and smoke-test evidence.
 
 **Disposition:** Do not treat a zero exit code from `pg_restore` as proof that a tenant is ready to re-enter service. This finding is separate from ER-045's mocked restore-drill certification gap, ER-060's rollback of authentication/session state, and ER-061's missing traffic fence during destructive restore.
+
+### ER-063 — Backup artifacts lack an authenticated tenant and release provenance manifest
+
+**Severity: P2 / Medium**
+
+**Evidence:**
+- `backend/scripts/backup_service.py`, `_dump_and_encrypt()`: writes an encrypted PostgreSQL custom-format dump to a filename derived from `db_name` and a UTC timestamp, then writes a separate SHA-256 sidecar. No application-level manifest is written containing the tenant registry ID, immutable tenant/branch identity, source database identity, Alembic revision, application release, backup start/end time, or backup operation ID.
+- The backup sidecar contains only the hash and filename. It is not a signed or keyed provenance record.
+- `backend/control_plane/api/routers/fleet_ops.py`, `list_tenant_backup_snapshots()`: derives snapshot ownership from the filename glob `{tenant.db_name}_*.dump.enc` and reports filesystem modification time as `created_at`; it does not read a durable backup catalog or authenticated manifest.
+- `restore_tenant_from_snapshot()`: reduces the requested filename to its basename and resolves it under the shared `backups` directory. It does not require the filename to match the target tenant's database-name prefix or validate a manifest binding the artifact to the selected tenant/branch/database. The restore helper decrypts with the target tenant's current backup key and passes the resulting dump to `pg_restore`; it does not compare embedded/source database identity or a recorded source revision with the target registry and deployed release.
+- The normal restore path does not consult the SHA-256 sidecar. Fernet provides authenticated encryption of the ciphertext, but it does not supply the missing application-level tenant/release provenance fields.
+
+**Impact:** Backup inventory and restore audit records cannot reliably establish which registered tenant, branch, database identity, source schema revision, and application release produced a selected artifact. A misfiled, renamed, manually copied, or operationally misselected artifact can only be rejected indirectly if decryption fails; if the target key can decrypt it, the workflow has no independent provenance check before overwriting the target database. Operators also lack reliable evidence to select a snapshot compatible with a target release or to reconstruct the full backup chain. This is a source-level traceability and restore-selection weakness; no cross-tenant restore or production incident is asserted.
+
+**Required closure evidence:**
+1. Create a durable backup catalog and authenticated manifest per artifact with immutable tenant registry ID, tenant slug, branch code, database identity, backup operation ID, UTC start/end times, source Alembic revision, application release/commit, encryption-key version, artifact size, and cryptographic digest.
+2. Authenticate the manifest independently (for example, with a signing key or MAC key protected separately from the artifact encryption key); do not rely on filename, filesystem mtime, or an unkeyed sidecar as provenance.
+3. At restore, require an exact tenant/branch/database identity match and explicitly reject artifacts whose manifest is absent, invalid, mismatched, expired, or incompatible with the target recovery plan.
+4. Verify the artifact digest before decryption and retain the verified manifest and restore decision in durable audit evidence.
+5. Add disposable-PostgreSQL negative tests for renamed artifacts, cross-tenant/branch selection, wrong database identity, modified manifest, missing sidecar/manifest, key-version mismatch, and older source revisions.
+6. Ensure off-host copies preserve the manifest and catalog identity, and verify them after transfer and during restore.
+
+**Disposition:** Treat current filename-based inventory as an operational convenience, not proof of backup provenance. This finding complements ER-059 (historical backup-key availability), ER-060 through ER-062 (restore security, fencing, and schema readiness), but addresses the independent absence of authenticated artifact identity and source provenance.
