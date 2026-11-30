@@ -1625,3 +1625,25 @@ Do not bundle the AUD-004 identity redesign, privacy enforcement, payment gates,
 5. Add tests for each role transition, existing-session elevation/demotion, revocation, audit actor attribution, approval policy, CLI/API parity, and transaction rollback.
 
 **Disposition:** This concerns control-plane operator role mutation through the privileged CLI and its effect on existing operator sessions. It is distinct from ER-057 (operator reactivation reviving sessions), ER-058 (database/ORM default mismatch), ER-067 (SIEM source coverage), and ER-068 (conditional legacy static-credential attribution).
+
+### ER-075 — Initial tenant superuser bootstrap password is not forced to rotate
+
+**Severity: P2 / Moderate**
+
+**Evidence:**
+- `backend/core/config.py` defines `SEED_ADMIN_PASSWORD` as a required application setting. The production environment example labels it `REPLACE_WITH_A_RANDOM_ONE_TIME_ADMIN_PASSWORD`, indicating that the bootstrap value is intended to be temporary.
+- `backend/scripts/bootstrap.py`, when creating/seeding the default tenant, passes `settings.SEED_ADMIN_PASSWORD` to `seed_universal_hospital_data()`. `backend/scripts/seed.py` exposes the same seed operation for a selected tenant and passes the same configured seed password.
+- `backend/core/seed.py`, when the tenant has no existing `User`, hashes the supplied password and creates `ADMIN001` with `status=ACTIVE` and `is_superuser=True`. It assigns the full `ROLE_ADMIN` permission set (excluding only `break_glass:request`). The seed model does not set a first-login password-change requirement or an initial-credential expiry marker.
+- `backend/domains/identity/auth_router.py`, `_complete_login()`, records `first_login_at` but does not enforce a password change. The login path checks credentials and account status; for privileged users, `MFA_REQUIRED_FOR_PRIVILEGED` requires MFA enrollment or verification before issuing an access session, but after that MFA step it calls `_complete_login()` without requiring the bootstrap password to be replaced.
+- The production example sets `MFA_REQUIRED_FOR_PRIVILEGED=true`. This is a meaningful compensating authentication control, but it does not make the configured seed password one-time or invalidate it after initial use.
+
+**Impact:** If the configured bootstrap password remains known or available after initial provisioning, it remains a valid password for the tenant's highest-privilege account (subject to the enforced privileged MFA flow). The repository does not establish that a production deployment actually retains or exposes this value; the finding is that the application does not enforce the documented one-time lifecycle.
+
+**Required closure evidence:**
+1. Make the initial superuser account enter a dedicated bootstrap/activation state and refuse ordinary access until the bootstrap credential is replaced, or require a one-time password-change challenge before issuing a normal access session.
+2. Bind the bootstrap challenge to the seeded tenant and user, make it short-lived and single-use, and atomically consume it on successful password replacement.
+3. Ensure the bootstrap password is not reused by later seed invocations or silently reset; fail closed if a previously initialized tenant is presented with a new bootstrap credential.
+4. Record attributable bootstrap creation, first use, password replacement, failure, and recovery events without logging the password or bearer challenge.
+5. Add tests proving that initial login cannot reach normal application access before rotation, that the challenge cannot be replayed or used across tenants/users, and that MFA remains mandatory for the privileged account after rotation.
+
+**Disposition:** This concerns the initial tenant superuser created by the bootstrap/seed path and the mismatch between the documented one-time password intent and enforced login lifecycle. It is distinct from ER-072 (staff provisioning credentials), ER-071 (account-unlock token replay), ER-056 (break-glass password reset and tenant administrator status), ER-065 (tenant reactivation restoring prior sessions), and ER-074 (control-plane operator CLI role changes). It does not claim that MFA is disabled; privileged MFA is configured as required in the inspected production example.
