@@ -1411,3 +1411,27 @@ Do not bundle the AUD-004 identity redesign, privacy enforcement, payment gates,
 5. Reconcile session inventory and audit evidence so invalidated sessions are not displayed as active after suspension.
 
 **Disposition:** This is distinct from ER-057, which covers control-plane operator deactivation/reactivation, and ER-055, which covers the tenant-status endpoint's operator role matrix. ER-065 concerns ordinary tenant user sessions and the tenant-wide suspension lifecycle.
+
+
+### ER-066 — Tenant offboarding has no controlled deprovisioning and data-disposition lifecycle
+
+**Severity: P2 / Moderate**
+
+**Evidence:**
+- The reviewed fleet operations router exposes tenant suspension/reactivation, deployment-mode changes, key rotation, administrator reset, backup/restore, sandbox cloning, and schema synchronization. It does not expose a tenant offboarding/deprovisioning operation or a durable offboarding state machine.
+- `PATCH /api/tenants/{slug}/status` only changes `TenantRegistry.is_active` and the corresponding `FederatedNode.is_active`; it does not record a termination date, retention deadline, legal-hold state, export completion, or data-disposition status.
+- The tenant database remains present and addressable through the registry after suspension. No reviewed path ties tenant termination to database credential revocation, attachment disposition, backup retention, federation cleanup, or a verified final destruction step.
+- The backup service and fleet backup routes provide snapshot creation/listing and restore operations, but the inspected implementation has no retention/expiry or deletion enforcement (also see ER-064). There is no evidence in the reviewed lifecycle path that tenant offboarding coordinates retention of backups and attachments with legal hold or statutory retention requirements.
+- Existing status tests verify only that the tenant active flag changes; they do not test an offboarding workflow, retention/hold enforcement, tenant export, credential revocation, or eventual data disposition.
+
+**Impact:** A tenant leaving the service can remain indefinitely represented by an inactive registry record and retained database, while its operational data, attachments, backups, federation records, and credentials lack a coordinated, auditable disposition process. Conversely, introducing ad hoc database deletion to compensate would risk destroying records subject to statutory retention, litigation/legal hold, or customer export obligations. This is a lifecycle governance and data-disposition gap; the source review does not establish that a tenant has been improperly retained or deleted in production.
+
+**Required closure evidence:**
+1. Define a documented tenant termination policy with explicit states (for example, TERMINATION_REQUESTED, ACCESS_REVOKED, EXPORT_PENDING, RETENTION_HOLD, RETENTION_COMPLETE, DISPOSITION_PENDING, DESTROYED) and authorized actor/approver requirements.
+2. Require tenant access and federation credentials to be revoked before disposition, with a durable, independently auditable record and verification that sessions and service credentials cannot be reused.
+3. Provide customer data export and reconciliation for tenant database records, attachments, and required metadata before any destructive action.
+4. Enforce configurable statutory/contractual retention periods and legal holds across primary databases, attachment storage, backup copies, replicas, and derived exports; legal holds must prevent expiry/deletion.
+5. Implement an approval-gated, idempotent disposition workflow that securely deletes or cryptographically renders eligible tenant data unrecoverable only after retention/hold checks, while preserving non-sensitive audit evidence and recording deletion attestations.
+6. Add disposable-PostgreSQL and storage integration tests for suspension, export, legal hold, retention expiry, credential revocation, partial failure/retry, and final disposition; prove held records and backups are never removed.
+
+**Disposition:** Treat tenant suspension as access restriction, not completed offboarding. Do not delete tenant databases or backup artifacts manually as a substitute for a governed lifecycle. This is distinct from ER-047's failed-provisioning orphan cleanup, ER-064's backup retention/WORM gap, ER-065's session reactivation behavior, and ER-055's authorization defect on the status endpoint.
