@@ -987,9 +987,35 @@ AUD-004 PR #71 remains blocked. Monitoring PR #106 remains draft/unmerged pendin
 6. Add automated tests for default omission, required-volume failure, archive corruption, unsafe archive paths, successful isolated attachment restore, missing-file reconciliation, and full database-plus-attachment recovery. Exercise the complete workflow on disposable infrastructure before production approval.
 
 
+
+
+### ER-047 — Tenant provisioning creates and commits a database before reserving its control-plane identity
+
+**Severity: P1 / High**
+
+**Evidence:**
+- `backend/control_plane/api/routers/provisioning.py` checks for an existing `TenantRegistry` row at the start of `POST /api/provision`, but it does not create or commit a provisioning/reservation row before external database work.
+- It then calls `ensure_postgres_db_exists(target_db_name)` and `upgrade_tenant_database_url(target_db_url)`. The helper in `backend/core/database.py` creates the database when absent but returns successfully when the database already exists; it does not establish that the existing database belongs to this in-flight provisioning attempt.
+- The endpoint next seeds hospital data, creates the initial administrator and federation client, applies the hospital blueprint, and commits those changes in the tenant database.
+- Only after that tenant-database commit does it construct and add the `TenantRegistry` and `FederatedNode` rows and commit them in the control-plane database.
+- If tenant initialization fails, the handler rolls back the tenant session and records `PROVISION_FAILED` in the control plane, but it does not drop or quarantine the newly created database. If the final control-plane commit fails, that commit is not wrapped in a compensating cleanup/reconciliation path; the tenant DB has already been committed.
+- The onboarding request normalizes the slug and checks current registry rows, but the initial check is not a durable reservation held across the database-creation and initialization steps. Concurrent requests can therefore both pass the initial check before either publishes its registry row; uniqueness constraints may reject a later control-plane commit, but they do not undo tenant-side work.
+- The inspected `fleet_ops.py` lifecycle endpoints provide suspension/reactivation and deployment-mode changes; no tenant deprovision/cleanup state machine was found in the reviewed router. The inspected provisioning tests do not establish failure-injection coverage for database creation, tenant initialization, or final registry-commit failure.
+
+**Impact:** A failed or racing onboarding attempt can leave a physical tenant database, potentially including committed hospital/admin/federation data, without a corresponding authoritative registry entry. The generated JWT, backup, and federation secrets are held in the request process and are only encrypted into the registry later; a failure before that registry commit can also leave initialized tenant data without the durable control-plane credentials needed to operate it. A retry can encounter and reuse the pre-existing database because database creation is idempotent by database name, not tied to a provisioning operation or verified ownership state. This creates orphaned infrastructure, ambiguous retry behavior, and an incomplete tenant lifecycle. This finding concerns onboarding transaction/reconciliation and is distinct from ER-046's backup-set completeness and ER-045's restore-drill certification defect.
+
+**Required closure evidence:**
+1. Introduce a durable tenant provisioning state/reservation with a unique idempotency key and database-name ownership before creating the physical database; reject concurrent duplicate requests deterministically.
+2. Model provisioning as an explicit recoverable state machine (for example, RESERVED, DATABASE_CREATED, SCHEMA_READY, TENANT_INITIALIZED, ACTIVE, FAILED_NEEDS_RECONCILIATION), with each transition durably recorded and audited.
+3. Make retries resume only the same verified provisioning operation; never adopt an existing database solely because its derived name matches. Verify database identity/ownership metadata before continuing.
+4. Add a compensating cleanup or quarantine workflow for failed attempts, with explicit safeguards preventing deletion of an active or unrelated tenant database. Preserve audit evidence and support operator-reviewed recovery.
+5. Publish `TenantRegistry`, `FederatedNode`, and tenant activation only after all required steps are verified; ensure secrets are durably and safely recoverable before returning credentials.
+6. Add concurrency and failure-injection tests for duplicate slug/branch requests, database-create failure, migration failure, tenant seed/blueprint failure, final control-plane commit failure, retry after partial completion, and cleanup safety. Verify that no unregistered database or active federation identity remains after each failure scenario.
+
+
 ## 10. Next audit pass
 
-The next pass should inspect tenant lifecycle, migration/version manifests, and recovery-set coordination, then turn each P0/P1 finding into a narrowly scoped implementation/review work item with:
+The next pass should inspect tenant lifecycle reconciliation and deprovisioning, migration/version manifests, and recovery-set coordination, then turn each P0/P1 finding into a narrowly scoped implementation/review work item with:
 - accountable engineering, security, clinical, privacy/legal, and operations owners;
 - exact source files and threat/workflow boundaries;
 - tests and negative tests;
