@@ -1252,3 +1252,25 @@ Do not bundle the AUD-004 identity redesign, privacy enforcement, payment gates,
 3. Provide a documented, independently approved, auditable initial-superadmin bootstrap procedure; do not rely on undocumented direct SQL as the normal lifecycle mechanism.
 4. Add PostgreSQL tests for ORM INSERT, direct SQL INSERT omitting role, explicit viewer, and explicit superadmin; assert that omitted role never grants superadmin.
 5. Add migration/schema-drift validation and audit evidence for operator creation, role changes, deactivation, and reactivation, including actor, target, prior/new role or state, reason, and approval reference.
+
+
+### ER-059 — Backup-key rotation makes existing tenant backup snapshots unrestorable with the current registry key
+
+**Severity: P1 / High**
+
+**Evidence:**
+- `POST /api/tenants/{slug}/rotate-keys` in `backend/control_plane/api/routers/fleet_ops.py` generates a new backup key when `rotate_backup_key` is true and immediately replaces `TenantRegistry.backup_encryption_key` with the encrypted new value. The request defaults `rotate_backup_key` to `True`.
+- `backend/scripts/backup_service.py` derives a Fernet key from the tenant's current raw backup key and uses it to encrypt every new `.dump.enc` artifact. The artifact does not carry a key version or key identifier in the inspected format.
+- The restore endpoint in `backend/control_plane/api/routers/fleet_ops.py` reads the current `TenantRegistry.backup_encryption_key` and passes that value to `restore_encrypted_backup(...)`. It does not select a historical key based on the snapshot's creation time or metadata.
+- The inspected rotation handler does not enumerate, re-encrypt, or version existing backup artifacts, and does not retain an old-key recovery mapping. Therefore, after a backup-key rotation, snapshots encrypted with the previous key are not decryptable through the normal restore endpoint, which now supplies only the new key.
+- The existing backup/restore evidence reviewed for this pass does not demonstrate a key-rotation test that restores both pre-rotation and post-rotation snapshots.
+
+**Impact:** A routine tenant key rotation can silently make all retained backups encrypted under the previous key unusable through the supported restore path. This can remove historical recovery points precisely when they may be needed for ransomware, corruption, or operator-error recovery. This is a source-level recovery failure mode; no production backup loss or restore incident is asserted.
+
+**Required closure evidence:**
+1. Introduce explicit backup-key versioning and store a non-secret key identifier/version with every backup artifact and its immutable metadata.
+2. Retain old decryption keys in an approved, access-controlled recovery vault for at least the full retention period of artifacts encrypted with them; rotation must not destroy historical decryptability.
+3. Alternatively, perform a verified re-encryption migration of every retained artifact before retiring an old key, with atomic progress tracking, checksum verification, and rollback/retry behavior.
+4. Update restore to resolve the correct historical key version and fail closed with a clear, audited error if the required key is unavailable.
+5. Add tests that create a backup, rotate the tenant key, and successfully restore both pre-rotation and post-rotation snapshots; include interrupted rotation, missing key version, key-vault outage, and retention-expiry cases.
+6. Make backup-key rotation an explicit, separately confirmed action rather than an implicit default in a general key-rotation request; require an audited recovery-readiness check before completing it.
