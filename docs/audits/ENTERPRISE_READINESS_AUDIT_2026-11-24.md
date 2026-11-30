@@ -1013,9 +1013,31 @@ AUD-004 PR #71 remains blocked. Monitoring PR #106 remains draft/unmerged pendin
 6. Add concurrency and failure-injection tests for duplicate slug/branch requests, database-create failure, migration failure, tenant seed/blueprint failure, final control-plane commit failure, retry after partial completion, and cleanup safety. Verify that no unregistered database or active federation identity remains after each failure scenario.
 
 
+
+### ER-048 — Sandbox cloning terminates all live connections to the production tenant database
+
+**Severity: P1 / High**
+
+**Evidence:**
+- `backend/control_plane/api/routers/fleet_ops.py` implements `POST /api/tenants/{slug}/clone-sandbox`. After validating the source tenant is active and checking that the sandbox slug/database do not already exist, it calls `_terminate_db_connections(control_db, src_tenant.db_name)`.
+- `_terminate_db_connections` executes `pg_terminate_backend(pid)` for every session whose `datname` equals the source tenant database, excluding only the current control-plane backend PID. It does not distinguish idle from active sessions, application workers, clinical users, or long-running transactions.
+- The route immediately proceeds to `CREATE DATABASE ... WITH TEMPLATE ...`, which requires the source database to have no active connections. The inspected route does not first set maintenance mode, stop admission of new requests, drain the tenant connection pool, acquire a tenant-wide maintenance lock, or coordinate a planned outage. No post-clone recovery/health gate is present in this handler before returning success.
+- `tests/test_46_sandbox_scrubbing_and_classification.py` verifies sandbox table classification, scrubbing, operator RBAC, and related controls, but the inspected tests do not exercise the clone endpoint's source-session termination behavior or assert that live source requests remain available.
+- This is distinct from ER-047: ER-047 concerns orphaned tenant databases during initial provisioning; ER-048 concerns disruption to an already active production tenant during an administrative sandbox-clone operation.
+
+**Impact:** Running a sandbox clone can abruptly terminate active hospital database sessions and interrupt clinical, billing, pharmacy, or other in-flight workflows. Requests may fail and transactions may roll back. Because the operation is presented as a sandbox-clone action rather than a scheduled production maintenance event, operators may trigger an avoidable production outage. This source review establishes the connection-termination behavior, not that a live tenant has already experienced an outage.
+
+**Required closure evidence:**
+1. Replace blanket session termination with a controlled clone strategy that does not disrupt production traffic (for example, a tested consistent snapshot/backup-and-restore clone path).
+2. If a maintenance window is unavoidable, require an explicit approved maintenance state, operator confirmation, tenant notification, admission control, bounded drain period, and documented abort/rollback behavior before terminating any session.
+3. Never terminate sessions without classifying/recording affected backends and verifying that no new tenant sessions can race into the clone window.
+4. Add tests with active and idle source sessions, in-flight transactions, new-connection races, clone failures, and post-clone source availability checks. Prove the source tenant remains usable and data-consistent after every outcome.
+5. Add an operational audit record with initiating operator, source tenant, target sandbox, planned outage/maintenance reference, start/end times, termination counts, and final health verification.
+
+
 ## 10. Next audit pass
 
-The next pass should inspect tenant lifecycle reconciliation and deprovisioning, migration/version manifests, and recovery-set coordination, then turn each P0/P1 finding into a narrowly scoped implementation/review work item with:
+The next pass should inspect tenant deprovisioning and archival, sandbox lifecycle cleanup, and the operational safety of fleet-wide maintenance/migration actions, then turn each P0/P1 finding into a narrowly scoped implementation/review work item with:
 - accountable engineering, security, clinical, privacy/legal, and operations owners;
 - exact source files and threat/workflow boundaries;
 - tests and negative tests;
