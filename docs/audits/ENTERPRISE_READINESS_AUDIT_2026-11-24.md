@@ -1099,6 +1099,27 @@ AUD-004 PR #71 remains blocked. Monitoring PR #106 remains draft/unmerged pendin
 4. Add tests for missing tenant-local client with an existing control-plane node, stale local hash, inactive control-plane node, control-plane commit failure, restore-to-older-snapshot, and retry/reconciliation. For every successful registration response, verify the returned key authenticates through the real federation dependency.
 5. Record and alert on unresolved credential drift, and include reconciliation status in tenant restore completion criteria.
 
+### ER-052 — Fleet sync API bypasses the staged, per-tenant migration rollout controls
+
+**Severity: P1 / High**
+
+**Evidence:**
+- `backend/control_plane/api/routers/fleet_ops.py` exposes `POST /api/tenants/sync-fleet`. It selects every active `CLOUD` tenant and loops through them, calling `_upgrade_and_sync_single_tenant_obj` directly.
+- That helper runs `upgrade_tenant_database_url(...)` against each tenant database and then separately seeds/synchronizes universal hospital data and commits. The route does not first validate a canary tenant at the checked-in Alembic head, take or verify pre-migration snapshots, check schema compatibility across the fleet, coordinate a maintenance window/admission control, or acquire a fleet/tenant migration lock.
+- The loop has no per-tenant exception handling or durable start/outcome record. If a later tenant migration or seed operation raises, earlier tenant databases may already have committed their schema upgrades, while the route exits before writing its single `SYNC_AND_MIGRATE_FLEET` audit record. The caller receives an error without a durable route-level record of which tenants completed.
+- The repository contains a separate, safer rollout implementation in `backend/scripts/migrate.py`: `migrate_default_canary` upgrades and validates the default canary first; `migrate_remaining_fleet` requires the canary to match the checked-in head, records per-tenant STARTED and SUCCEEDED/FAILED outcomes, continues while recording individual failures, and records aggregate rollout status. The fleet-sync API does not delegate to or enforce this staged process.
+- The inspected control-plane tests do not exercise `/api/tenants/sync-fleet`, partial fleet migration failure, concurrent rollout attempts, or tenant availability during migration. No production migration incident is asserted.
+
+**Impact:** An operator invoking the fleet-sync API can cause an un-staged schema rollout across all active cloud tenants. A failure partway through can leave a mixed-revision fleet and an incomplete audit trail; concurrent application traffic or another rollout can encounter schema compatibility and locking problems. This bypasses the repository's staged migration CLI and creates a broad operational blast radius. This finding is distinct from ER-010's general availability/capacity evidence gap and ER-047's initial provisioning transaction gap.
+
+**Required closure evidence:**
+1. Remove or disable the direct fleet-sync route, or make it delegate to the same canary-gated rollout service used by `backend/scripts/migrate.py`; no alternate endpoint may bypass release gates.
+2. Require a verified canary at the exact release revision, a reviewed migration plan, compatibility/lock-impact assessment, and a verified pre-migration recovery point before tenant rollout.
+3. Persist a durable rollout/run record and per-tenant state transitions before and after each attempt; expose partial completion, failed tenant, current revision, and retry eligibility to operators.
+4. Add concurrency/idempotency controls so two fleet or single-tenant migrations cannot overlap for the same tenant, and define application compatibility and maintenance/admission behavior during schema changes.
+5. Add failure-injection tests where tenant N fails after earlier tenants succeed, canary validation fails, backup/preflight fails, and a second rollout races. Assert accurate durable per-tenant status and that the endpoint cannot silently bypass the staged process.
+6. Demonstrate a disposable multi-tenant rollout with one intentionally failing tenant, recovery/retry, and verified schema parity and application health for every tenant before release approval.
+
 ## 10. Next audit pass
 
 The next pass should inspect credential rotation consistency, federation client registration against provisioned tenants, and the operational safety of fleet-wide maintenance/migration actions, then turn each P0/P1 finding into a narrowly scoped implementation/review work item with:
