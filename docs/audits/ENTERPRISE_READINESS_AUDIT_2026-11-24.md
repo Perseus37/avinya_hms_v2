@@ -1508,3 +1508,27 @@ Do not bundle the AUD-004 identity redesign, privacy enforcement, payment gates,
 5. Verify that SIEM queries/exports can filter and investigate by patient subject without exposing unnecessary clinical details, and retain tenant isolation and audit integrity controls.
 
 **Disposition:** This finding concerns the subject linkage and completeness of patient privacy-decision audit records. It is distinct from ER-005 (tamper resistance of audit storage), ER-002 (policy enforcement coverage/default mode), and ER-067 (SIEM event-category coverage). It also does not claim that every chart read is currently unguarded; the defect is that the privacy-decision ledger cannot identify the patient subject even on guarded read paths.
+
+
+
+### ER-070 — Scheduled retention execution can be attributed to an arbitrary active user
+
+**Severity: P2 / Moderate**
+
+**Evidence:**
+- `backend/core/queue.py`, `handle_scheduled_retention_sweep()`, iterates active tenants, finds each tenant's latest approved retention policy revision, and enqueues `privacy.retention.execute`. The scheduled payload includes the tenant subdomain, policy revision, category codes, dry-run flag, and a generated `CRON_DAILY_SWEEP_<timestamp>` approval reference, but does not include `actor_user_id`.
+- `handle_retention_execute()` accepts `actor_user_id` as optional. If absent, it queries the tenant's active users and selects the first user other than the policy configurator where possible. If that query does not return a distinct user, it can fall back to the first active user or even the first user row.
+- `backend/domains/privacy/retention_service.py`, `execute_retention_policy_revision()`, persists the selected user's ID as both `PrivacyRetentionRunLedger.executed_by_user_id` and `PrivacyDecisionAudit.actor_user_id`. It does not distinguish a system-scheduled execution from a human operator execution in those records.
+- The scheduled sweep forces dry-run in production and whenever destructive execution is disabled. Destructive execution is separately blocked in production and requires `PRIVACY_ALLOW_RETENTION_EXECUTE` outside production. This finding therefore does not assert that destructive scheduled retention is enabled in a production deployment.
+- `tests/test_40_background_worker_and_queue.py` exercises generic queue lifecycle, retries, and scheduled promotion; it contains no tenant/actor attribution tests for the retention handlers.
+
+**Impact:** When a scheduled retention task performs a non-dry-run execution in an allowed non-production environment, its durable ledger can identify an unrelated first-selected user as the executor even though no such user initiated the job. This weakens accountability and can make a system-triggered data deletion/anonymisation appear to be a human action. The issue is specifically the scheduled retention execution path; no production configuration or execution is asserted.
+
+**Required closure evidence:**
+1. Represent system-initiated execution with a stable, explicit workload/service-principal identity, distinct from human user IDs; never select an arbitrary tenant user as a fallback actor.
+2. Carry the initiating schedule/job ID, tenant identity, policy revision, trigger type, and correlation ID into the execution and both audit records.
+3. If a human approval/execution is required, carry and revalidate the actual approver/executor identity and separation-of-duties rules at execution time; do not substitute another active user.
+4. Make missing or invalid actor identity fail closed for destructive runs; preserve a clearly labelled system actor for scheduled dry runs.
+5. Add tests for scheduled dry-run and destructive execution, missing/inactive actor, policy-configurator separation, tenant attribution, retries/idempotency, and ledger/SIEM actor values.
+
+**Disposition:** This is a retention-job actor-attribution defect, distinct from ER-068's conditional legacy control-plane static-key attribution, ER-067's SIEM event coverage, ER-069's missing patient subject linkage, and ER-002's general privacy-policy enforcement gap.
