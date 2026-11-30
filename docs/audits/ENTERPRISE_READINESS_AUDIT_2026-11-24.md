@@ -1435,3 +1435,29 @@ Do not bundle the AUD-004 identity redesign, privacy enforcement, payment gates,
 6. Add disposable-PostgreSQL and storage integration tests for suspension, export, legal hold, retention expiry, credential revocation, partial failure/retry, and final disposition; prove held records and backups are never removed.
 
 **Disposition:** Treat tenant suspension as access restriction, not completed offboarding. Do not delete tenant databases or backup artifacts manually as a substitute for a governed lifecycle. This is distinct from ER-047's failed-provisioning orphan cleanup, ER-064's backup retention/WORM gap, ER-065's session reactivation behavior, and ER-055's authorization defect on the status endpoint.
+
+
+### ER-067 — Security-event/SIEM coverage omits core authentication and administrative activity
+
+**Severity: P1 / High**
+
+**Evidence:**
+- `backend/domains/audit/router.py` defines the supported SIEM categories as exactly `PRIVACY_CONSENT`, `BREAK_GLASS`, `DATA_BREACH`, and `RETENTION_PURGE`. `_collect_security_events()` queries only `PrivacyDecisionAudit`, `BreakGlassGrant`, `PrivacyDataBreachIncident`, and `PrivacyRetentionRunLedger`.
+- The SIEM `/security-events` and `/stream` endpoints therefore do not aggregate `ControlPlaneAuditLog` records, despite fleet operations writing that separate control-plane ledger.
+- In `backend/domains/identity/auth_router.py`, successful authentication in `_complete_login()` updates login timestamps and creates an `AuthSession`, but does not persist a security event. Failed password attempts increment counters and commit; a warning is emitted only when the lockout threshold is reached. No durable event is written for each failed attempt.
+- The reviewed `logout`, `password/change`, `password/reset`, and `mfa/disable` handlers revoke sessions or change credentials and commit, but do not write corresponding authentication/security audit events.
+- The fleet key-rotation endpoint writes a `ControlPlaneAuditLog` record, but that ledger is not included in the tenant SIEM event collector. Its actor field defaults to the static `VENDOR_CONSOLE` value in `ControlPlaneAuditLog`; the rotation handler does not set a verified individual operator identity.
+- `tests/test_43_siem_audit_export.py` verifies event retrieval, category filtering, NDJSON format, breach-event export, export digests, pagination, and authorization. It does not assert event creation or SIEM visibility for successful/failed authentication, logout, password reset/change, MFA disablement, tenant key rotation, or control-plane operator actions.
+
+**Impact:** A SOC or hospital security administrator using the advertised SIEM endpoints cannot reconstruct several high-value identity and privileged-administration events from the exported security stream. Account takeover investigation, credential misuse detection, privileged change review, and user/session timeline reconstruction are consequently incomplete. Application log output is not an equivalent durable, tenant-scoped, queryable, tamper-evident security event ledger. This is a source-level coverage gap; no security incident or missing production log is asserted.
+
+**Required closure evidence:**
+1. Define a versioned security-event taxonomy and mandatory event matrix for successful/failed authentication, MFA challenge/enrollment/disable/recovery, session issue/revocation, password reset/change, account lock/unlock/status, role/permission changes, privileged control-plane actions, key/credential rotation/revocation, federation access/denial, sensitive export, and break-glass activity.
+2. Persist events transactionally with the security-relevant state change where possible; for cross-database or asynchronous actions, use a durable outbox/idempotent delivery pattern and record partial/failure outcomes.
+3. Record a verified actor identity (human operator or workload identity), tenant/branch scope, action, target reference, outcome, timestamp, correlation/request ID, source context, and reason/approval reference where required. Never log passwords, bearer tokens, raw API keys, MFA secrets, or reset tokens.
+4. Extend the SIEM collector and category validation to include the new event ledgers and the control-plane audit stream, with explicit tenant/control-plane separation and authorization boundaries.
+5. Ensure failed authentication events are bounded, privacy-minimized, resistant to attacker-driven log flooding, and useful for detection without leaking whether an account exists.
+6. Add tests proving every event in the mandatory matrix is durably created, attributed, queryable/exportable, correctly scoped, and preserved through failure/retry; add negative tests for missing actor attribution, cross-tenant visibility, secret leakage, and export omissions.
+7. Reconcile application logs, audit ledgers, and SIEM exports; document retention, clock synchronization, alert rules, delivery monitoring, and incident-response ownership.
+
+**Disposition:** The existing privacy/break-glass/breach/retention SIEM stream is useful but must not be described as comprehensive security-event coverage. This finding is distinct from ER-005 (tamper resistance of audit records), ER-018 (federation purpose and actor authorization), and ER-064 (backup retention/WORM controls).
