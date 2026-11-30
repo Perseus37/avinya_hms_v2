@@ -1484,3 +1484,27 @@ Do not bundle the AUD-004 identity redesign, privacy enforcement, payment gates,
 5. Add tests for named operator attribution, legacy-key disabled-by-default and rejection, explicit temporary legacy mode attribution, missing actor fail-closed behavior, and cross-tenant MPI lookup attribution.
 
 **Disposition:** This finding concerns individual attribution when the legacy static credential compatibility path is enabled. It is distinct from ER-067 (event coverage), ER-005 (raw-SQL audit immutability), and ER-055 (operator-role authorization on tenant status changes).
+
+
+### ER-069 — Patient privacy-decision audit records cannot identify the patient whose data was accessed
+
+**Severity: P1 / High**
+
+**Evidence:**
+- `backend/domains/privacy/models.py`, `PrivacyDecisionAudit`, defines audit columns for `policy_revision_id`, `actor_user_id`, `data_use_point`, `purpose_code`, `mode`, `result`, `reason_code`, and `occurred_at`. The model has no `patient_id`, patient/record subject reference, or equivalent subject identifier.
+- `backend/domains/privacy/runtime.py`, `_record_audits()`, persists exactly those fields. Its input is an iterable of decisions, but the decision rows have no subject identifier; the patient IDs used by the caller are not copied into the audit records.
+- `evaluate_tenant_data_use_for_patients()` evaluates a mapping keyed by patient ID, then calls `_record_audits(..., results=decisions.values())`. The mapping keys are discarded when the results are passed to the audit writer. Consequently, even when an active policy is configured and an audit row is written for each patient decision, the row cannot establish which patient's record was evaluated.
+- The single-patient helper `evaluate_tenant_data_use()` delegates to the same bulk evaluator, so the subject-linkage omission applies to both single-record and collection reads.
+- When no active policy revision exists, `evaluate_tenant_data_use_for_patients()` returns the OFF decision without calling `_record_audits()`. The bulk helper `evaluate_tenant_patient_data_uses()` explicitly returns OFF decisions without recording any audit row in the same condition. Thus guarded patient reads performed while no active privacy policy exists leave no privacy-decision audit evidence at all.
+- Existing `PrivacyDecisionAudit`-based SIEM normalization in `backend/domains/audit/router.py` exports actor, data-use point, mode, reason, purpose, and policy revision, but cannot restore the missing patient subject from the audit record.
+
+**Impact:** A hospital investigating who accessed a particular patient's chart cannot reliably query this ledger to identify the associated access events. The records may show that an actor performed a type of data use at a time, but not which patient was involved. Where no active policy revision exists, even that decision event is absent. This materially weakens patient-level access accountability, privacy complaint investigation, breach scoping, and evidence for regulatory inquiries. This is a source-level auditability gap; no production incident or actual policy configuration is asserted.
+
+**Required closure evidence:**
+1. Persist a stable patient/subject reference with each decision audit row, including a clear subject type and tenant-local identifier or a privacy-preserving keyed reference where direct identifiers are not appropriate. Preserve referential integrity and avoid storing patient names, MRNs, clinical content, or unnecessary PHI in the audit payload.
+2. Preserve patient-to-decision association through bulk evaluation; do not discard the patient ID keys before writing audit rows. Include a stable request/correlation ID so multiple records disclosed in one response can be grouped.
+3. Define and enforce the expected audit behavior when no active policy revision exists. If the request is allowed under OFF mode, record a minimal decision event with actor, subject, data-use point, mode, outcome, timestamp, and reason; if policy absence should block access, fail closed consistently.
+4. Add tests for single-patient and multi-patient decisions proving that each audit row identifies the correct subject, actor, data-use point, purpose, and outcome; add no-active-policy tests proving the documented audit behavior.
+5. Verify that SIEM queries/exports can filter and investigate by patient subject without exposing unnecessary clinical details, and retain tenant isolation and audit integrity controls.
+
+**Disposition:** This finding concerns the subject linkage and completeness of patient privacy-decision audit records. It is distinct from ER-005 (tamper resistance of audit storage), ER-002 (policy enforcement coverage/default mode), and ER-067 (SIEM event-category coverage). It also does not claim that every chart read is currently unguarded; the defect is that the privacy-decision ledger cannot identify the patient subject even on guarded read paths.
