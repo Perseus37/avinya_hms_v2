@@ -1140,6 +1140,46 @@ AUD-004 PR #71 remains blocked. Monitoring PR #106 remains draft/unmerged pendin
 4. Add signed-webhook tests for payment failure, subscription deletion, payment recovery, duplicate/out-of-order events, manual suspension precedence, and control-plane persistence failure. Assert registry/node state parity and federation authentication outcomes.
 5. Add monitoring/reconciliation for lifecycle-state drift and demonstrate recovery from a deliberately inconsistent registry/node state.
 
+### ER-054 — Entitlements updates can silently disable an existing tenant maintenance hold
+
+**Severity: P1 / High**
+
+**Evidence:**
+- `backend/control_plane/api/routers/fleet_ops.py` defines `EntitlementsUpdateRequest.maintenance_mode` as `bool = False`.
+- `PATCH /api/tenants/{slug}/entitlements` unconditionally assigns `tenant.maintenance_mode = payload.maintenance_mode`, even when the request did not include the field.
+- The same endpoint is used for unrelated commercial/module/quota changes. A caller that omits `maintenance_mode` to update pricing, enabled modules, quotas, or corporate-group assignment will deserialize the omitted field as false and clear a previously enabled maintenance hold.
+- The route records the resulting maintenance boolean in its audit details, but does not record whether the caller explicitly requested a maintenance transition or merely omitted the field.
+- The inspected test `tests/test_17_zero_touch_admin_and_control_plane.py::test_09_control_plane_bed_and_user_quota_enforcement` includes `maintenance_mode: false` in its test payloads. No inspected test verifies that an entitlement-only update preserves an already enabled maintenance hold when the field is omitted.
+
+**Impact:** A routine entitlement update can remove a tenant's maintenance gate without an explicit resume decision. If the hold was established for a security investigation, incident containment, migration, or controlled maintenance, ordinary application traffic can be re-admitted unexpectedly. This is a source-level API contract defect; no production incident is asserted.
+
+**Required closure evidence:**
+1. Make `maintenance_mode` optional/tri-state and update it only when explicitly present; alternatively split maintenance transitions into a dedicated endpoint with an explicit action and reason.
+2. Require an authorized operations/security role and reason/reference for enabling or disabling a maintenance hold.
+3. Preserve and expose the current hold reason, actor, timestamp, and approval reference; do not let unrelated billing/entitlement changes clear it.
+4. Add regression tests that enable maintenance, submit entitlement updates with the field omitted, and assert maintenance remains enabled; separately test explicit disable with appropriate authorization and audit evidence.
+5. Demonstrate that clinical write routes remain blocked throughout an entitlement update unless an authorized, explicit maintenance release is committed.
+
+### ER-055 — Tenant suspend/reactivate endpoint does not enforce the control-plane operator role matrix
+
+**Severity: P2 / Moderate**
+
+**Evidence:**
+- `backend/control_plane/api/routers/fleet_ops.py` implements `PATCH /api/tenants/{slug}/status` with `verify_control_plane_secret` and then `_verify_vendor_key(payload.master_setup_key)`, but does not depend on `require_operator_role(...)`.
+- The shared `require_operator_role` helper in `backend/control_plane/services/auth.py` explicitly enforces named operator roles and is applied to other sensitive fleet operations, including cryptographic key rotation (`ops`, `superadmin`) and emergency administrator password reset (`support`, `ops`, `superadmin`).
+- `_verify_vendor_key` permits a superadmin session to bypass the vendor setup key; every other caller is checked only for possession of the shared `MASTER_ONBOARDING_KEY`. It does not check whether the authenticated named operator has a role authorized to suspend or reactivate tenants.
+- Consequently, any authenticated named operator who can supply the shared vendor setup key can invoke the suspend/reactivate operation irrespective of the role matrix; if legacy static control-plane authentication is enabled, the route relies on the two shared static credentials rather than named operator role authorization.
+- The inspected control-plane tests exercise suspend/reactivate using the master setup key but do not test denial for viewer, billing, or support roles, nor prove a designated security/operations role boundary.
+
+**Impact:** Tenant-wide service suspension/reactivation is a high-impact lifecycle action without explicit role-based least privilege at the endpoint. Shared-key possession becomes the effective authorization check for non-superadmin callers, weakening accountability and increasing the impact of vendor-key exposure. This is an authorization-design gap from source review, not evidence that a particular operator performed an unauthorized action.
+
+**Required closure evidence:**
+1. Add explicit `require_operator_role` authorization to the status endpoint, with a documented role matrix for suspend, reactivate, and emergency override.
+2. Require an auditable reason, incident/change reference, and explicit confirmation for reactivation after a security/incident hold.
+3. Separate billing suspension, security suspension, operational maintenance, and manual suspension reasons so one workflow cannot clear another workflow's hold.
+4. Add tests for every operator role and legacy-auth configuration, including denied roles, allowed roles, repeated requests, and audit actor attribution.
+5. Prove reactivation cannot override an active security hold or pending incident approval.
+
 ## 10. Next audit pass
 
 The next pass should inspect credential rotation consistency, federation client registration against provisioned tenants, and the operational safety of fleet-wide maintenance/migration actions, then turn each P0/P1 finding into a narrowly scoped implementation/review work item with:
