@@ -1211,3 +1211,24 @@ The next pass should inspect credential rotation consistency, federation client 
 - independent reviewer and explicit release-gate criteria.
 
 Do not bundle the AUD-004 identity redesign, privacy enforcement, payment gates, and monitoring changes into one large implementation PR. Keep security-sensitive work independently reviewable.
+
+
+### ER-057 — Operator reactivation can revive previously issued control-plane sessions
+
+**Severity: P2 / Moderate**
+
+**Evidence:**
+- `ControlPlaneOperator` in `backend/control_plane/models.py` stores an `is_active` flag independently from `ControlPlaneOperatorSession` rows. Sessions retain their own `expires_at` and nullable `revoked_at` values.
+- `authenticate_operator_token()` in `backend/control_plane/services/auth.py` rejects a session while its operator is inactive, but it does not revoke or invalidate the session row when it observes that inactive state. It also does not compare a session issue time or credential/security epoch against a value on the operator.
+- The only inspected explicit session-revocation path is `POST /api/auth/logout`, which revokes all current sessions for the authenticated operator. The inspected auth router has no operator deactivation/reactivation or administrative session-revocation workflow that guarantees revocation at the moment an operator is disabled.
+- Therefore, if an operator is disabled by changing `is_active` and later re-enabled before the original session expires, the still-unrevoked session satisfies the checks in `authenticate_operator_token()` again and becomes usable without a fresh password-plus-MFA login.
+- `tests/test_33_control_plane_operator_auth.py` verifies first-time MFA enrollment/login and logout revocation, but does not test operator deactivation followed by reactivation, forced session revocation, or MFA recovery/deactivation lifecycle behavior.
+
+**Impact:** Disabling an operator temporarily blocks their bearer token, but does not permanently invalidate already issued sessions. A later reactivation can silently restore those bearer tokens until their original expiry, bypassing the intended fresh-authentication boundary after an access-removal event. This is a source-level lifecycle weakness; no production incident or unauthorized reuse is asserted.
+
+**Required closure evidence:**
+1. Make operator disable/deactivation atomically revoke every unrevoked operator session, or increment an operator session/security epoch checked by every authenticated request.
+2. Ensure reactivation never restores pre-deactivation sessions; require a new password and MFA authentication to establish a new session.
+3. Provide a separately authorized, audited operator lifecycle workflow with actor, target, prior/new status, reason, effective time, and incident/change reference; include an emergency revoke-all-sessions action independent of the operator's own logout.
+4. Add tests that issue multiple sessions, deactivate the operator, verify all tokens fail, reactivate the operator, and verify all old tokens remain invalid while a newly MFA-authenticated session succeeds.
+5. Define and test MFA reset/recovery procedures so loss or compromise of an authenticator cannot be resolved by reusing an old session or silently clearing MFA state; require independent approval and complete audit attribution.
