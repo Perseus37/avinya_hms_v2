@@ -1180,6 +1180,27 @@ AUD-004 PR #71 remains blocked. Monitoring PR #106 remains draft/unmerged pendin
 4. Add tests for every operator role and legacy-auth configuration, including denied roles, allowed roles, repeated requests, and audit actor attribution.
 5. Prove reactivation cannot override an active security hold or pending incident approval.
 
+### ER-056 — Break-glass password reset reactivates suspended or deactivated tenant administrators
+
+**Severity: P2 / Moderate**
+
+**Evidence:**
+- `backend/control_plane/api/routers/fleet_ops.py` implements `POST /api/tenants/{slug}/reset-admin-password`, protected by the control-plane secret, vendor setup key, and the named-operator role gate `support`, `ops`, or `superadmin`.
+- The handler selects the tenant admin candidate, generates a new password, and unconditionally sets `admin_user.status = UserStatusEnum.ACTIVE`, resets failed login attempts, and updates `password_changed_at`.
+- The tenant identity model defines four distinct states: `ACTIVE`, `SUSPENDED`, `LOCKED`, and `DEACTIVATED`.
+- The normal tenant login flow in `backend/domains/identity/auth_router.py` rejects every account whose status is not `ACTIVE`. The ordinary user status-management endpoint separately changes status through an explicit `new_status` operation and revokes sessions when setting a non-active state.
+- The existing control-plane test describes this endpoint as resetting a “locked admin password”; it does not cover a SUSPENDED or DEACTIVATED admin, nor assert that those states remain enforced.
+- The break-glass handler deletes active auth sessions and password-reset tokens, but it does not distinguish a temporary lockout from a deliberate suspension/deactivation before changing status.
+
+**Impact:** A support/operations break-glass password reset can silently reverse a deliberate account suspension or deactivation and make that administrator eligible to authenticate again. This collapses credential recovery and account reinstatement into one operation, potentially undoing a separate security or HR decision. Source review does not establish that this has happened in production.
+
+**Required closure evidence:**
+1. Make password reset preserve the existing account status by default; permit automatic reactivation only for an explicitly approved, documented LOCKED-account recovery policy.
+2. Require a separate, role-gated and reasoned status transition to reactivate SUSPENDED or DEACTIVATED accounts, with independent security/HR approval where applicable.
+3. Make the target identity selection unambiguous: resolve the configured tenant admin by exact email and fail closed if absent or inconsistent rather than falling back to an arbitrary superuser match.
+4. Add tests for ACTIVE, LOCKED, SUSPENDED, and DEACTIVATED users; verify that only the approved lockout-recovery path changes status, and that sessions and reset/recovery credentials are invalidated according to policy.
+5. Record actor, target user ID, prior/new status, reason, incident/change reference, and approval evidence in the control-plane audit event.
+
 ## 10. Next audit pass
 
 The next pass should inspect credential rotation consistency, federation client registration against provisioned tenants, and the operational safety of fleet-wide maintenance/migration actions, then turn each P0/P1 finding into a narrowly scoped implementation/review work item with:
