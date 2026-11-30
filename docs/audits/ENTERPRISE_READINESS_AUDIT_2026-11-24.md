@@ -1058,9 +1058,29 @@ AUD-004 PR #71 remains blocked. Monitoring PR #106 remains draft/unmerged pendin
 5. Define pointer invalidation/retention behavior when a patient is deactivated, a branch is suspended, or a tenant is retired, while preserving legally required audit and retention records.
 
 
+### ER-050 — Federation credential revocation is split across tenant and control-plane commits
+
+**Severity: P1 / High**
+
+**Evidence:**
+- `backend/domains/federation/router.py` implements `DELETE /api/federation/clients/{client_id}` by setting the tenant-local `FederatedClient.is_active=False` and committing that database first.
+- Only after the tenant commit succeeds does it load the corresponding control-plane `FederatedNode`, set `is_active=False`, and commit the control-plane database.
+- The endpoint has no distributed transaction, durable revocation intent/outbox, retry/reconciliation record, or fail-closed control-plane revocation step.
+- Incoming federation authentication in `backend/core/dependencies.py:get_federated_node` validates the supplied key solely against the control-plane `FederatedNode.api_key_hash` and `FederatedNode.is_active`; it does not consult the tenant-local `FederatedClient`.
+- Therefore, if the control-plane lookup/update/commit fails after the tenant-local commit, the endpoint can fail while the control-plane node remains active and the supposedly revoked key continues to authenticate. The existing revocation test covers only the successful two-database path and does not inject a control-plane failure.
+
+**Impact:** A partial failure during revocation can leave a credential usable by the federation authentication authority even though the tenant-local record is marked inactive. This is a source-level failure mode; no production incident or live exploit is asserted.
+
+**Required closure evidence:**
+1. Make control-plane revocation the authoritative fail-closed operation and do not report revocation complete until that state is durably committed.
+2. Persist a revocation intent/status that can be reconciled if tenant-local synchronization fails; tenant-local state must not be treated as the authority for acceptance.
+3. Add failure-injection tests for control-plane unavailable, control-plane commit failure, missing node, and retry/reconciliation; after any acknowledged revocation, assert the old key receives 401 from the real federation dependency.
+4. Add operational alerting for incomplete cross-database revocation and a documented emergency disable path.
+
+
 ## 10. Next audit pass
 
-The next pass should inspect patient-pointer invalidation, tenant suspension and archival disclosure boundaries, and the operational safety of fleet-wide maintenance/migration actions, then turn each P0/P1 finding into a narrowly scoped implementation/review work item with:
+The next pass should inspect credential rotation consistency, federation client registration against provisioned tenants, and the operational safety of fleet-wide maintenance/migration actions, then turn each P0/P1 finding into a narrowly scoped implementation/review work item with:
 - accountable engineering, security, clinical, privacy/legal, and operations owners;
 - exact source files and threat/workflow boundaries;
 - tests and negative tests;
