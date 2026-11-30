@@ -1222,6 +1222,27 @@ AUD-004 PR #71 remains blocked. Monitoring PR #106 remains draft/unmerged pendin
 5. Add disposable-PostgreSQL failure/recovery tests: issue a token, take a snapshot, revoke the session and/or deactivate the user after the snapshot, restore the snapshot, and prove the old token remains rejected; prove fresh login/MFA produces a valid new token and that intended current account restrictions remain enforced.
 6. Record the restore's selected recovery point, pre/post security epoch, session invalidation outcome, schema revision, and independent verification in a durable recovery record. Alert and block completion if any step fails.
 
+### ER-061 — Tenant restore does not fence new application traffic while the database is being replaced
+
+**Severity: P1 / High**
+
+**Evidence:**
+- `backend/control_plane/api/routers/fleet_ops.py:655-732` implements the operator restore endpoint. It calls `_terminate_db_connections(control_db, tenant.db_name)` once before scheduling the restore as a FastAPI background task, but it does not set `TenantRegistry.maintenance_mode` or another tenant admission/fencing state before returning the queued response.
+- The actual destructive restore runs later in `_execute_restore`, where `restore_encrypted_backup` invokes `pg_restore --clean --if-exists` against the live tenant database. The earlier connection termination is a point-in-time action; it does not prevent the API from opening new tenant database sessions after the termination query completes.
+- `backend/core/database.py:196-245` enforces write maintenance only when `TenantRegistry.maintenance_mode` is already true, and the restore handler does not enable it. Even that existing gate permits read requests, so it is not a full recovery isolation barrier.
+- The restore path records a queued audit event before the background operation and records completion/failure afterward, but it does not establish a durable tenant-wide admission lock or prove that application traffic remained fenced throughout restore.
+- No inspected restore test races application requests against the destructive `pg_restore` phase or verifies that the tenant is inaccessible until post-restore validation completes.
+
+**Impact:** New requests can reconnect after the one-time termination and read or mutate a database while `pg_restore --clean` is dropping and recreating objects. This can cause request failures, inconsistent reads, writes that race with restored tables, or application-visible partial recovery. This is a source-level concurrency hazard; no production restore incident is asserted.
+
+**Required closure evidence:**
+1. Acquire a durable per-tenant recovery/admission lock before terminating connections or starting restore; all application and background worker paths must honor it.
+2. Set and commit an explicit recovery state in the control plane before restore. Block writes and either block reads or route them only to a separately verified read-only recovery surface until validation is complete.
+3. Ensure the restore worker holds the lock across safety snapshot, restore, schema/identity checks, security-session invalidation, and post-restore validation; release the lock only after successful completion. On failure, keep the tenant fenced and require an explicit operator recovery decision.
+4. Make the operation idempotent and concurrency-safe: reject overlapping restores, migrations, key rotations, and tenant lifecycle changes for the same tenant.
+5. Add failure-injection and concurrency tests that attempt new HTTP requests and worker jobs after the initial connection termination and during each restore phase; assert that no application session can use the target database until recovery is verified.
+6. Persist durable STARTED, SUCCEEDED, and FAILED recovery states with actor, selected snapshot, tenant DB identity, timestamps, validation results, and retry/recovery instructions.
+
 ## 10. Next audit pass
 
 The next pass should inspect credential rotation consistency, federation client registration against provisioned tenants, and the operational safety of fleet-wide maintenance/migration actions, then turn each P0/P1 finding into a narrowly scoped implementation/review work item with:
