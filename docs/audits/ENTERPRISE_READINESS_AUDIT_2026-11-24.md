@@ -1232,3 +1232,23 @@ Do not bundle the AUD-004 identity redesign, privacy enforcement, payment gates,
 3. Provide a separately authorized, audited operator lifecycle workflow with actor, target, prior/new status, reason, effective time, and incident/change reference; include an emergency revoke-all-sessions action independent of the operator's own logout.
 4. Add tests that issue multiple sessions, deactivate the operator, verify all tokens fail, reactivate the operator, and verify all old tokens remain invalid while a newly MFA-authenticated session succeeds.
 5. Define and test MFA reset/recovery procedures so loss or compromise of an authenticator cannot be resolved by reusing an old session or silently clearing MFA state; require independent approval and complete audit attribution.
+
+
+### ER-058 — Control-plane operator role database default grants superadmin while the ORM defaults to viewer
+
+**Severity: P2 / Moderate**
+
+**Evidence:**
+- `backend/control_plane/alembic/versions/4d7e9b2c1a85_operator_roles.py` adds the `role` column with `server_default="superadmin"`. PostgreSQL therefore assigns `superadmin` to any inserted operator row whose SQL INSERT omits the role column.
+- The current `ControlPlaneOperator.role` mapping in `backend/control_plane/models.py` instead declares both the Python default and SQLAlchemy `server_default` as `"viewer"`. ORM-created rows normally receive the least-privilege value, but direct SQL/bootstrap inserts continue to use the database default established by the migration until the schema default is reconciled.
+- The inspected control-plane API exposes named-operator login, MFA enrollment/confirmation, MFA verification, and logout, but no operator create, role-change, deactivate, or reactivate management endpoint. The reviewed provisioning router provisions tenant administrators, not control-plane operators. No supported, audited operator bootstrap/provisioning workflow was identified in the inspected surface.
+- The control-plane role gate treats `superadmin` as universally authorized. Consequently, a direct SQL/bootstrap insert that omits `role` can create a fully privileged operator rather than a viewer. No test was found in the reviewed operator-auth test file that verifies the database default and ORM default remain aligned or that operator bootstrap explicitly supplies a least-privilege role.
+
+**Impact:** The schema and application disagree on the default privilege level. A manual or future non-ORM operator-provisioning path can silently create a superadmin account by omitting one column, undermining least privilege and making the effective bootstrap procedure dependent on how the row is inserted. This is a source-level privilege-default risk; no evidence of an actual unintended superadmin account or production incident is asserted.
+
+**Required closure evidence:**
+1. Change the database migration/schema default to `viewer` and ensure the deployed database default matches the SQLAlchemy model; use a new forward migration rather than editing an applied migration.
+2. Require every operator bootstrap/provisioning operation to specify an explicit role, with `viewer` as the safe fallback and a separate, tightly controlled superadmin grant path.
+3. Provide a documented, independently approved, auditable initial-superadmin bootstrap procedure; do not rely on undocumented direct SQL as the normal lifecycle mechanism.
+4. Add PostgreSQL tests for ORM INSERT, direct SQL INSERT omitting role, explicit viewer, and explicit superadmin; assert that omitted role never grants superadmin.
+5. Add migration/schema-drift validation and audit evidence for operator creation, role changes, deactivation, and reactivation, including actor, target, prior/new role or state, reason, and approval reference.
