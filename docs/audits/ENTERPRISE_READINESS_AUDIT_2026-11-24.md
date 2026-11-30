@@ -1532,3 +1532,28 @@ Do not bundle the AUD-004 identity redesign, privacy enforcement, payment gates,
 5. Add tests for scheduled dry-run and destructive execution, missing/inactive actor, policy-configurator separation, tenant attribution, retries/idempotency, and ledger/SIEM actor values.
 
 **Disposition:** This is a retention-job actor-attribution defect, distinct from ER-068's conditional legacy control-plane static-key attribution, ER-067's SIEM event coverage, ER-069's missing patient subject linkage, and ER-002's general privacy-policy enforcement gap.
+
+
+### ER-071 — Self-service account-unlock tokens are reusable until expiry
+
+**Severity: P2 / Moderate**
+
+**Evidence:**
+- `backend/domains/identity/auth_router.py`, `_issue_unlock_token()`, creates a signed account-unlock JWT with a random `jti`, tenant and branch claims, and an expiry of `LOGIN_LOCKOUT_MINUTES`.
+- `_decode_unlock_token()` validates the JWT signature/algorithm, purpose, tenant, branch, and numeric subject. It does not require or validate a persisted token identifier.
+- `verify_account_unlock()` accepts the token through either GET query parameters or POST input. It changes a currently LOCKED user to ACTIVE and resets failed attempts, but does not persist or consume the token's `jti`, maintain a used-token registry, or otherwise invalidate the token after successful use.
+- The account-unlock token therefore remains cryptographically valid until its expiry. If the account is locked again during that validity window, the same previously used link can unlock it again.
+- The endpoint has no dedicated per-token or per-account verification rate limiter. The request-email endpoint is rate-limited, but that does not constrain repeated use of an already issued token.
+- Existing `tests/test_32_identity_lifecycle.py` covers MFA replay protection and other identity lifecycle behavior, but the inspected tests do not assert that a successfully used account-unlock token is rejected on replay or after a subsequent relock.
+- This is distinct from ER-056 (break-glass reset reactivating tenant administrators), ER-065 (tenant reactivation reviving old tenant sessions), and ER-068 (control-plane legacy-key audit attribution).
+
+**Impact:** A previously delivered unlock link can be replayed to clear a later lockout while the token remains valid. The validity window is bounded by the configured lockout duration, and this does not bypass the password or MFA checks required for a subsequent login; it weakens the intended one-time nature of self-service account recovery and the effectiveness of repeated lockout as a defensive control. No production configuration or exploitation is asserted.
+
+**Required closure evidence:**
+1. Persist an opaque token identifier or hashed nonce with the tenant-local user and expiry; atomically mark it consumed during the first successful unlock.
+2. Reject missing, expired, previously consumed, wrong-tenant, wrong-branch, and wrong-user unlock tokens. The signed `jti` should be mandatory and bound to the persisted record.
+3. Apply a bounded per-account and/or per-token verification limiter to the verification endpoint, including both GET and POST entry paths.
+4. Prefer POST-only token submission or a short-lived landing flow that avoids putting bearer-like recovery tokens in query strings; retain no-store and no-referrer protections and ensure application/proxy logs do not capture token values.
+5. Add tests proving first use succeeds, immediate replay fails, replay after a second lockout fails, concurrent replay has at most one winner, and tenant/branch/user mismatches are rejected.
+
+**Disposition:** This finding concerns one-time consumption of self-service account-unlock credentials. Password-reset tokens already use a persisted `used_at` field and row locking; ER-071 is specific to the separate signed account-unlock token flow.
