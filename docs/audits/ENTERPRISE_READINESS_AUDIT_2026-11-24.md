@@ -1389,3 +1389,25 @@ Do not bundle the AUD-004 identity redesign, privacy enforcement, payment gates,
 7. Run scheduled restore drills from the immutable off-host copy and preserve signed evidence of artifact identity, integrity, restore result, achieved RPO/RTO, and retention state.
 
 **Disposition:** Do not describe the current local `chmod 0400` vault as WORM or count it as a production immutable backup control. This finding complements ER-006, ER-045, ER-046, and ER-063 but specifically addresses retention enforcement and storage-level immutability.
+
+### ER-065 — Tenant reactivation silently restores previously issued user sessions
+
+**Severity: P2 / Moderate**
+
+**Evidence:**
+- `backend/control_plane/api/routers/fleet_ops.py`, `PATCH /api/tenants/{slug}/status`: suspension/reactivation updates `TenantRegistry.is_active` and the matching `FederatedNode.is_active`, then commits. The handler does not revoke tenant `AuthSession` rows, rotate the tenant JWT signing key, or advance a tenant-wide session/security epoch.
+- `backend/core/database.py`, `resolve_tenant_context()`: rejects all tenant requests while `TenantRegistry.is_active` is false. On reactivation, it resolves the same registry entry and continues using the same tenant JWT signing key.
+- `backend/domains/identity/auth_router.py`: issued JWTs are backed by tenant-database `AuthSession` rows. `backend/core/dependencies.py`, `get_current_user()`, accepts a token when its signature verifies and its matching session exists, is unrevoked, belongs to an active user, and has not expired. It does not compare a session issue time or epoch with the tenant's suspension history.
+- Therefore, a user session issued before tenant suspension is blocked while the tenant is inactive, but remains present and unrevoked. If the tenant is reactivated before that session expires, the same bearer token becomes usable again without the user authenticating again. The federation key is disabled during suspension, but that does not invalidate ordinary user sessions.
+- `tests/test_13_control_plane_and_executive_analytics.py::test_02_control_plane_circuit_breaker_key_rotation_admin_reset_and_fleet_sync` checks that suspension and reactivation return the expected status, then tests key rotation and a later administrator login. It does not issue a user token before suspension and prove that it remains invalid after reactivation; nor does it assert that existing tenant sessions are revoked on suspension.
+ 
+**Impact:** A tenant suspension does not establish a durable authentication revocation boundary. A former staff member or compromised workstation holding a still-valid bearer token can regain access automatically when the tenant is reactivated, provided the user remains active and the session has not expired. This is a source-level lifecycle weakness; no production token reuse or incident is asserted.
+
+**Required closure evidence:**
+1. On tenant suspension, atomically invalidate all tenant `AuthSession` rows or advance a non-rollbackable tenant security/session epoch checked on every authenticated request.
+2. Ensure reactivation never makes pre-suspension sessions valid again; require fresh authentication (and MFA where configured) to create new sessions.
+3. Make suspension and session invalidation one durable, audited control-plane operation; define fail-closed behavior if tenant DB invalidation cannot complete.
+4. Add PostgreSQL integration tests that issue multiple sessions, suspend the tenant, verify all old tokens fail, reactivate the tenant, verify all old tokens still fail, and verify fresh authentication succeeds. Include tenant DB unavailability and partial-failure cases.
+5. Reconcile session inventory and audit evidence so invalidated sessions are not displayed as active after suspension.
+
+**Disposition:** This is distinct from ER-057, which covers control-plane operator deactivation/reactivation, and ER-055, which covers the tenant-status endpoint's operator role matrix. ER-065 concerns ordinary tenant user sessions and the tenant-wide suspension lifecycle.
