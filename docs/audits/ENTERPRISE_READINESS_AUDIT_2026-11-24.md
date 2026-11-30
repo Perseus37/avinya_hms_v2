@@ -1557,3 +1557,26 @@ Do not bundle the AUD-004 identity redesign, privacy enforcement, payment gates,
 5. Add tests proving first use succeeds, immediate replay fails, replay after a second lockout fails, concurrent replay has at most one winner, and tenant/branch/user mismatches are rejected.
 
 **Disposition:** This finding concerns one-time consumption of self-service account-unlock credentials. Password-reset tokens already use a persisted `used_at` field and row locking; ER-071 is specific to the separate signed account-unlock token flow.
+
+
+### ER-072 — Staff provisioning has no enforced first-login credential activation or rotation
+
+**Severity: P2 / Moderate**
+
+**Evidence:**
+- `backend/domains/identity/schemas.py`, `UserCreate`, requires the caller to submit a password (12–128 characters with at least three character classes) as part of staff provisioning. The schema has no invitation token, activation token, or first-login password-change flag.
+- `backend/domains/identity/auth_router.py`, `create_doctor()`, hashes the submitted password, creates a `User`, assigns the requested roles, and commits the account. It does not set an initial-credential-expiry/rotation requirement or send an invitation/activation workflow.
+- `backend/domains/identity/models.py`, `User`, defaults status to `ACTIVE` and has `password_changed_at`, but no `must_change_password`, credential activation state, invitation record, or verified-email state. The creation handler does not set `password_changed_at`.
+- `login()` accepts a valid password for an ACTIVE account and proceeds to MFA only when the account has MFA enabled or the privileged-role MFA setting applies. It does not require a first-login password change based on account provenance.
+- The inspected `tests/test_32_identity_lifecycle.py` covers password changes, single-use password-reset tokens, MFA, lockout and unlock; it does not establish an invitation/activation or forced initial-password-change flow.
+
+**Impact:** The initial credential is chosen and handled by the provisioning administrator rather than activated directly by the staff member. Unless a separate, controlled out-of-band process is enforced, temporary credentials can remain usable indefinitely and may be shared or retained beyond onboarding. The code does not prove that administrators actually distribute passwords insecurely; the finding is the absence of an enforceable first-use lifecycle in the application.
+
+**Required closure evidence:**
+1. Prefer a single-use, expiring invitation/activation flow delivered to a verified staff address; do not create a login-capable account until activation is complete, or explicitly document and enforce an approved alternative.
+2. If temporary passwords remain supported, mark them as temporary and require password replacement before issuing a normal access session; never allow clinical or administrative API access before completion.
+3. Bind invitation tokens to tenant, user, intended email, purpose, expiry and a persisted one-time nonce; consume atomically and invalidate on resend, cancellation, email change, or account deactivation.
+4. Audit provisioning actor, role grants, invitation issuance/delivery result, activation, first login and credential replacement without logging passwords or bearer tokens.
+5. Add tests for expired/replayed invitations, wrong tenant/user/email, resend invalidation, deactivated users, forced first-login change, and absence of protected access before activation/rotation.
+
+**Disposition:** This is an application-level staff onboarding and initial-credential lifecycle gap. It is distinct from ER-071 (replayable account-unlock tokens), ER-056 (break-glass admin reset), ER-065 (tenant reactivation restoring old sessions), and ER-067 (SIEM event coverage). It does not claim that any deployed hospital currently distributes credentials insecurely.
