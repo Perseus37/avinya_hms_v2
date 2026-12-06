@@ -1,6 +1,6 @@
 # Architecture and System Boundaries
 
-**Version:** 1.1.0 | **Status:** Approved direction and target principles; verify implementation details against code.
+**Version:** 1.2.0 | **Status:** Approved direction and target principles; verify implementation details against code.
 
 ## 1. Direction
 - Backend: FastAPI/Python.
@@ -42,7 +42,7 @@ Logical areas include identity/authentication/authorization; patient registratio
 
 The shared pricing domain owns tariff plans/versions, rule evaluation, time-based selection, concessions/approvals, tax/rounding calculation contracts and immutable price snapshots. Billing owns invoices, receipts, settlement, refunds and reconciliation. Clinical/operational domains own service eligibility and workflow state; they consume pricing and financial contracts rather than duplicating pricing calculations.
 
-Domains own their business rules and persistence. Cross-domain workflows use explicit contracts, not imports of another domain's private internals.
+Domains own their business rules and persistence. Cross-domain workflows use explicit contracts, not imports of another domain's private internals. The proposed pricing entity model, API surface, legacy migration constraints and billing integration contract are specified in PRICING_DATA_MODEL_AND_API.md. That document is a target contract, not proof of implementation.
 
 ## 5. Clinical and financial invariants
 - Verified diagnostic results are not silently overwritten; corrections preserve prior value, actor, time, reason and verification lineage.
