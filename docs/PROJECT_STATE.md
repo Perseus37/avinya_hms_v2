@@ -113,7 +113,7 @@ Append newest entries first. Keep entries short and evidence-based.
 
 | Date | Branch / PR / commit | Completed | Remaining / next action | Owner |
 |---|---|---|---|---|
-| 2026-12-06 | `docs/project-constitution-and-ai-handoff-v1` | Created initial project constitution, agent rules, state baseline, architecture boundaries and ADR framework | Review documents against current repository and open PRs; update state with verified latest refs | AI-assisted; product owner approval pending |
+| 2026-12-06 | [PR #108](https://github.com/Perseus37/avinya_hms_v2/pull/108), branch `docs/project-constitution-and-ai-handoff-v1` | Created initial project constitution, agent rules, state baseline, architecture boundaries, ADR framework, AI tool entry points and templates; documentation-only; PR remains draft/open/unmerged | Product owner review; reconcile older architecture docs; after approval, use the playbook to finish audit and create root-cause work packages | AI-assisted; product owner approval pending |
 
 ## 11. How to update this file
 
