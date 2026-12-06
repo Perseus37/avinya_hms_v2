@@ -1669,3 +1669,25 @@ Do not bundle the AUD-004 identity redesign, privacy enforcement, payment gates,
 5. Add fault-injection tests that force control-plane audit commit failure after tenant commit, prove the credential/session changes and pending operation are discoverable, and prove reconciliation creates exactly one attributable audit event.
 
 **Disposition:** This finding concerns the cross-database transaction boundary between the tenant credential reset and its control-plane audit record. It is distinct from ER-050 (federation credential revocation split across tenant/control-plane commits), ER-056 (the reset can reactivate suspended/deactivated accounts), ER-067 (SIEM event coverage), and ER-074 (control-plane operator role changes). It does not assert that the emergency reset endpoint lacks authentication, vendor-key validation, or session invalidation.
+
+
+### ER-077 — MFA disable verification is not throttled or counted toward MFA failure controls
+
+**Severity: P2 / Moderate**
+
+**Evidence:**
+- `backend/domains/identity/auth_router.py`, `POST /api/auth/mfa/disable`, requires an authenticated `current_user`, verifies the supplied current password, then calls `_verify_mfa_code()` for the TOTP or recovery code before disabling MFA.
+- The login and MFA enrollment/verification paths use `_check_mfa_failure_limit()` with the per-account `auth_mfa_failure` limiter and call `_record_mfa_failure()` when verification fails.
+- The MFA-disable handler does not call `_check_mfa_failure_limit()`, does not increment a failed-MFA counter, and has no route-level `RateLimiter` dependency. An invalid code returns HTTP 400 without persisting a failed-attempt count or applying the MFA verification throttle.
+- `_verify_mfa_code()` consumes a valid TOTP counter using a conditional database update and marks a valid recovery code as used, but an invalid candidate does not change either record or contribute to the account's failed-login/MFA count.
+- `tests/test_32_identity_lifecycle.py` covers MFA enrollment, login verification, recovery-code single use, and throttling/lockout for MFA login verification. It does not exercise repeated invalid attempts against `/api/auth/mfa/disable` or assert that the endpoint is throttled.
+
+**Impact:** A caller who already possesses a valid user session and the user's current password can submit repeated guesses against the MFA-disable verification step without the application's per-account MFA failure controls. This increases the online guessing window for the final factor and creates inconsistent protection between MFA login verification and MFA removal. The source review does not establish that a production account has been attacked or that external edge rate limits are absent.
+
+**Required closure evidence:**
+1. Apply the same per-account MFA failure limiter to MFA disable, charging only failed verification attempts and preserving the existing successful TOTP counter/recovery-code consumption semantics.
+2. Define lockout behavior for repeated MFA-disable failures without allowing the endpoint to disable MFA or revoke protection as a side effect of a failed attempt.
+3. Add tests for repeated invalid TOTP and recovery-code guesses, limiter exhaustion, successful verification after permitted retries, TOTP replay rejection, recovery-code single use, and session revocation after successful disable.
+4. Verify the limiter is effective across application workers and fails according to an explicit security policy when Redis is unavailable; document any independent edge rate limit as defense in depth.
+
+**Disposition:** This finding concerns the MFA-disable verification endpoint's missing online-guessing controls. It is distinct from ER-071 (self-service account-unlock token replay), ER-067 (SIEM coverage), ER-072/ER-075 (initial credential activation), and the existing MFA login verification tests. It does not claim that MFA can be disabled without an authenticated session, the current password, and a valid MFA code.
