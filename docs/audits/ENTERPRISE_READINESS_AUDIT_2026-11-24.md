@@ -1736,3 +1736,28 @@ Do not bundle the AUD-004 identity redesign, privacy enforcement, payment gates,
 5. Add tests for repeated pre-verification submissions, amendment reason validation, preservation and ordering of versions, verification of the exact version, correction after verification, and HL7/manual source provenance.
 
 **Disposition:** This is distinct from ER-023 and ER-036, which concern patient-specific privacy decisions missing from diagnostic result mutation responses; ER-034 concerns diagnostic order mutation responses; and ER-044 concerns PACS metadata disclosure. ER-079 concerns the integrity and reconstructability of the clinical result itself. It also does not duplicate ER-005's database-level audit immutability concern: the specific gap here is that the diagnostic result workflow does not create a result-version/amendment record even when the generic audit mixin updates the latest actor/timestamp.
+
+### ER-080 — Critical laboratory result alerts use best-effort Pub/Sub without delivery acknowledgement or escalation
+
+**Severity: P1 / High — Pilot blocker for any workflow relying on electronic critical-result notification.**
+
+**Evidence (reviewed on `main`):**
+- `backend/domains/diagnostics/router.py`, `submit_task_result()`: after committing the critical result to PostgreSQL, the handler publishes `CRITICAL_PANIC_VALUE_ALERT` to the tenant's `panic_labs` stream through `publish_tenant_event()`.
+- `backend/core/event_bus.py`: `publish_tenant_event()` uses Redis `PUBLISH` (Pub/Sub), which does not persist messages for disconnected subscribers or provide consumer acknowledgements. Exceptions are caught and only logged as a warning; the result mutation still returns success.
+- Repository search did not identify a consumer for `CRITICAL_PANIC_VALUE_ALERT` or a durable critical-result notification workflow.
+- `GET /api/diagnostics/tasks/panic-alerts` returns tasks currently flagged critical, but the inspected implementation has no acknowledgement or escalation state.
+- `hospital-ui/src/workspaces/diagnostics/DiagnosticsWorkspace.tsx` loads the panic-alert list as part of `loadWorklists()`; no periodic polling or push subscription was identified in this workspace. The UI explicitly states that it does not record verbal read-back acknowledgement and that critical-value communication acknowledgement/report printing are not completed workflows.
+- `tests/test_14_pharmacy_returns_leaves_and_panic_labs.py` verifies that a critical result appears in the panic-alert GET response. It does not verify delivery to an intended recipient, durable retry, acknowledgement, escalation, dead-letter handling or recovery after Redis/channel failure.
+
+**Impact:** A critical result can be committed successfully while the Pub/Sub message is lost, no recipient is notified, or no recipient acknowledges the communication. The persisted flag and list endpoint provide a way to discover the result when queried, but they do not prove timely delivery or closed-loop communication. This is a source-level workflow/reliability gap, not evidence that a production patient was harmed or that a live incident occurred.
+
+**Required closure evidence:**
+1. Define the pilot hospital's critical-result policy: critical thresholds, responsible recipient/on-call role, expected delivery/acknowledgement deadlines, escalation chain, read-back requirements and downtime fallback. Obtain clinical leadership approval.
+2. Persist a durable alert/outbox record transactionally with the result transition; include tenant, patient/task reference, alert type, recipient policy, created time, delivery state and idempotency key. Avoid placing unnecessary clinical payload in generic queues/logs.
+3. Implement authenticated tenant-scoped delivery workers with retries, bounded backoff, deduplication, dead-letter/failed state and operational alerting. Pub/Sub may be used as a wake-up signal, not as the source of truth.
+4. Add recipient acknowledgement with actor, timestamp, channel and read-back/communication outcome; define correction/cancellation handling and prevent acknowledgement from silently erasing the clinical alert history.
+5. Implement deadline-based escalation and a documented manual/downtime path when channels, workers or Redis are unavailable.
+6. Add PostgreSQL integration and failure-injection tests for commit/publish ordering, Redis unavailable, worker outage, duplicate delivery, recipient unavailable, retry exhaustion, acknowledgement, escalation, tenant isolation and recovery after restart.
+7. Add UI/worklist behavior that surfaces unacknowledged and overdue alerts, with tested refresh/push behavior and explicit audit trail. Demonstrate end-to-end delivery and acknowledgement in a pilot-like staging drill.
+
+**Disposition:** Distinct from ER-023/ER-036, which concern privacy disclosure in diagnostic mutation responses. Those findings mention preserving critical alert delivery but do not assess durable notification, acknowledgement or escalation. This finding must be remediated before the pilot relies on HMS as the critical-result communication mechanism.
