@@ -1,0 +1,56 @@
+# Architecture and Product Decision Register
+
+**Version:** 1.0.0
+
+Record every material decision here. Do not rewrite history to hide reversals; add a new decision that supersedes the old one.
+
+Template:
+- ADR number and title
+- Status: Proposed / Accepted / Rejected / Superseded
+- Date and owner
+- Context and decision
+- Alternatives and consequences
+- Security/privacy/clinical/financial impact
+- Migration/rollout plan
+- Evidence and reviewers
+
+## Accepted baseline decisions
+
+### ADR-001 — Database-per-tenant
+**Status:** Accepted. Use a separate PostgreSQL database per tenant. Do not replace with schema-per-tenant without explicit owner-approved ADR. Provisioning, credentials, routing, migrations, backup and restore must work safely across tenant DBs. Required proof: independent disposable PostgreSQL isolation tests and least-privilege workload identities.
+
+### ADR-002 — One clinic is one tenant
+**Status:** Accepted. One clinic is tenant boundary; a tenant may contain branches. Branch records are isolated by default.
+
+### ADR-003 — Explicit cross-branch patient import
+**Status:** Accepted. IMPORT/PULL is explicit, authorized and audited. Preserve source tenant/branch/patient ID, actor, purpose, timestamp, imported version/content lineage and audit reference. No silent identity merge.
+
+### ADR-004 — Modular monolith and cost-first
+**Status:** Accepted. Prefer FastAPI modular monolith, React/Tailwind and PostgreSQL. No microservices/Kubernetes absent an approved justification.
+
+### ADR-005 — India first, jurisdiction-aware
+**Status:** Accepted direction. Future US/EU residency and compliance require separate legal, security and technical decisions.
+
+### ADR-006 — No patient role at launch
+**Status:** Accepted. Patient portal/role is out of first release unless scope is explicitly changed.
+
+### ADR-007 — Tamper-evident audit
+**Status:** Accepted requirement. Audit must resist unauthorized and raw-SQL/privileged mutation; ORM hooks alone are insufficient. Define append-only inventory, privileged exception model and verification.
+
+### ADR-008 — Small-hospital controlled pilot
+**Status:** Accepted. First deployment is one small hospital pilot, not broad commercial launch.
+
+### ADR-009 — AI agents are contributors, not release authorities
+**Status:** Accepted. Agents may inspect, plan, implement and test bounded work; they cannot approve their own changes, accept material risk, merge or deploy without explicit human authorization.
+
+## Pending decisions — do not guess
+- Pilot hospital workflow list, roles, departments and branch count.
+- Hosting provider/region, network topology and support model.
+- Data migration scope and source-system quality.
+- Pilot-required ABDM/ABHA/NHCX/HL7/analyzer integrations.
+- Retention schedule, legal basis and patient-rights workflows reviewed by qualified counsel.
+- Backup RPO/RTO and availability targets agreed with hospital.
+- Clinical escalation and downtime procedure approved by hospital leadership.
+- Whether insurance/TPA is required for pilot.
+
+Schema-per-tenant is not the current approved direction. Database-per-tenant remains the baseline unless superseded by an approved ADR.
