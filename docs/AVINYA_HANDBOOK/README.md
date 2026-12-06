@@ -13,7 +13,8 @@ This handbook is the durable source of truth for product intent, architecture co
 6. [Decision register](DECISIONS.md)
 7. [Pricing, tariffs and concessions](PRICING_AND_TARIFFS.md)
 8. [Pricing data model and API contracts](PRICING_DATA_MODEL_AND_API.md)
-9. [Architecture diagrams](DIAGRAMS.md)
+9. [Legacy pricing migration map](PRICING_LEGACY_MIGRATION_MAP.md)
+10. [Architecture diagrams](DIAGRAMS.md)
 
 ## Current authoritative records
 - Code reality: the checked-out target branch and its tests. Planned features are not implemented features.
