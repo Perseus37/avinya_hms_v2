@@ -1,6 +1,6 @@
 # Avinya HMS — Project Handbook
 
-**Handbook version:** 1.1.0 | **Status:** Proposed baseline, pending review and merge | **First release:** Controlled pilot at one small hospital
+**Handbook version:** 1.2.0 | **Status:** Proposed baseline, pending review and merge | **First release:** Controlled pilot at one small hospital
 
 This handbook is the durable source of truth for product intent, architecture constraints, engineering rules, delivery status and handover. Read it before making changes.
 
@@ -12,7 +12,8 @@ This handbook is the durable source of truth for product intent, architecture co
 5. [Execution plan and release gates](EXECUTION_PLAN.md)
 6. [Decision register](DECISIONS.md)
 7. [Pricing, tariffs and concessions](PRICING_AND_TARIFFS.md)
-8. [Architecture diagrams](DIAGRAMS.md)
+8. [Pricing data model and API contracts](PRICING_DATA_MODEL_AND_API.md)
+9. [Architecture diagrams](DIAGRAMS.md)
 
 ## Current authoritative records
 - Code reality: the checked-out target branch and its tests. Planned features are not implemented features.
