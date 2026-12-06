@@ -1,5 +1,12 @@
 # Handbook Changelog
 
+## 1.1.0 — 2026-12-06
+- Add the shared configurable pricing, tariff and concession contract.
+- Record automatic, manual and authorized-override tariff selection.
+- Specify time-window, timezone, effective-date, rule-precedence and immutable price-snapshot requirements.
+- Record ADR-010 and pilot policy decisions that still require hospital/product-owner approval.
+- Integrate pricing and tariff acceptance evidence into the pilot execution plan.
+
 ## 1.0.0 — 2026-12-06
 - Establish project handbook and durable onboarding entry point.
 - Record small-hospital controlled pilot as first-release objective.
