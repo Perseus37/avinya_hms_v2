@@ -1,5 +1,10 @@
 # Handbook Changelog
 
+## 1.5.0 — 2026-12-06
+- Add billing integrity and charge ownership matrix across OPD, diagnostics, IPD, surgery, OT, pharmacy, blood bank, cashier, discounts and payer adjustments.
+- Define source-event/component identity, idempotent charge creation, immutable snapshot linkage, payment-gate evidence and append-only correction rules.
+- Record workflow-specific migration hazards and pilot policy decisions that remain subject to owner/hospital approval.
+
 ## 1.4.0 — 2026-12-06
 - Trace OPD, bed, diagnostics, surgery, blood-bank, pharmacy, RCM and cashier frontend price sources; document duplicate charge paths and cost-versus-selling-price risks.
 - Map legacy master-data price fields and define the server-authoritative migration boundaries.
