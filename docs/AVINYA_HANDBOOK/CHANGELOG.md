@@ -1,5 +1,9 @@
 # Handbook Changelog
 
+## 1.4.0 — 2026-12-06
+- Trace OPD, bed, diagnostics, surgery, blood-bank, pharmacy, RCM and cashier frontend price sources; document duplicate charge paths and cost-versus-selling-price risks.
+- Map legacy master-data price fields and define the server-authoritative migration boundaries.
+
 ## 1.3.0 — 2026-12-06
 - Add a preliminary source-to-target map for legacy pricing fields and charge-posting paths.
 - Record observed duplicate service resolvers, bed/surgery charge paths and caller-supplied RCM price risks.
