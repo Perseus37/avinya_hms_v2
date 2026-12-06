@@ -1,6 +1,6 @@
 # Architecture and System Boundaries
 
-**Version:** 1.0.0 | **Status:** Approved direction and target principles; verify implementation details against code.
+**Version:** 1.1.0 | **Status:** Approved direction and target principles; verify implementation details against code.
 
 ## 1. Direction
 - Backend: FastAPI/Python.
@@ -38,7 +38,9 @@ A database prefix or application query filter is not proof. Demonstrate isolatio
 ## 4. Logical domain boundaries
 The repository has tenant-owned domain modules and a separate control-plane application. Verify actual names and responsibilities from the current tree before changing them.
 
-Logical areas include identity/authentication/authorization; patient registration; OPD/encounters; IPD/ADT/beds; clinical documentation/observations; diagnostics/LIS; pharmacy/inventory/medication administration; billing/payments/refunds; audit/privacy/consent; reporting/exports/interoperability; tenant provisioning/lifecycle/fleet operations.
+Logical areas include identity/authentication/authorization; patient registration; OPD/encounters; IPD/ADT/beds; clinical documentation/observations; diagnostics/LIS; pharmacy/inventory/medication administration; **shared pricing, tariff and concession management**; billing/payments/refunds; audit/privacy/consent; reporting/exports/interoperability; tenant provisioning/lifecycle/fleet operations.
+
+The shared pricing domain owns tariff plans/versions, rule evaluation, time-based selection, concessions/approvals, tax/rounding calculation contracts and immutable price snapshots. Billing owns invoices, receipts, settlement, refunds and reconciliation. Clinical/operational domains own service eligibility and workflow state; they consume pricing and financial contracts rather than duplicating pricing calculations.
 
 Domains own their business rules and persistence. Cross-domain workflows use explicit contracts, not imports of another domain's private internals.
 
@@ -48,6 +50,8 @@ Domains own their business rules and persistence. Cross-domain workflows use exp
 - Medication administration links to authorized orders and appropriate dispensing/inventory provenance; exceptions are explicit and audited.
 - Stock movements are ledger events, not just counters.
 - Payments/refunds preserve original transactions and append reversal/refund entries; do not erase history.
+- Issued financial documents retain immutable price/tariff/discount/tax snapshots; later configuration changes do not silently reprice them.
+- Payment gates reference the exact financial obligation and outstanding balance, not unrelated patient-level payment history.
 - Admission/transfer/discharge history remains traceable.
 - Retryable financial/external side effects require idempotency.
 - Privacy and authorization apply to reads, writes, exports, jobs and integrations.
