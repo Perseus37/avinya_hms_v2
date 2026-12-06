@@ -1,5 +1,11 @@
 # Handbook Changelog
 
+## 1.2.0 — 2026-12-06
+- Add proposed pricing logical data model, lifecycle/state contracts and REST API surface.
+- Record current legacy pricing sources and a staged canonical-resolver migration strategy.
+- Specify fixed-point money/rate conventions, quote/snapshot idempotency, API permissions and error contracts.
+- Add pricing API review as a gate before application implementation.
+
 ## 1.1.0 — 2026-12-06
 - Add the shared configurable pricing, tariff and concession contract.
 - Record automatic, manual and authorized-override tariff selection.
