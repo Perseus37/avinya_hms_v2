@@ -1,6 +1,6 @@
 # First-Pilot Execution Plan
 
-**Version:** 1.1.0 | **Target:** One small hospital, controlled pilot | **Availability assumption:** Product owner full-time, AI agents assisting.
+**Version:** 1.2.0 | **Target:** One small hospital, controlled pilot | **Availability assumption:** Product owner full-time, AI agents assisting.
 
 ## Delivery estimate
 Approximately 4–7 weeks focused engineering under favorable conditions; plan against 5–8 weeks as the safer range. This is not a guarantee. External clinical/security/privacy/legal/hospital reviews and partner work can extend it.
@@ -20,7 +20,7 @@ Prove DB-per-tenant isolation using separate credentials and disposable PostgreS
 **Exit:** Independent security evidence; no unresolved P0; P1 dispositions approved by accountable humans.
 
 ### Phase 3 — Small-hospital workflows (target 6–9 days)
-Validate registration/identity, OPD, IPD/ADT, diagnostics, pharmacy/medication administration, billing/refunds and reports. Define and implement the shared pricing contract before connecting payment gates: configurable tariff plans and versions, branch/department/service scope, time windows, selection modes, discount approvals, tax/rounding and immutable price snapshots. Confirm pilot tariff and payment policies with the hospital; do not infer them from examples. Validate critical-result alerts and downtime/failure handling. Test branch isolation and explicit patient import provenance. Add PostgreSQL end-to-end tests.
+Validate registration/identity, OPD, IPD/ADT, diagnostics, pharmacy/medication administration, billing/refunds and reports. Define the shared pricing contract before implementation: configurable tariff plans and versions, branch/department/service scope, time windows, selection modes, discount approvals, tax/rounding and immutable price snapshots. Review and approve PRICING_DATA_MODEL_AND_API.md, inventory legacy price sources and agree on a safe migration before writing pricing migrations or routes. Confirm pilot tariff and payment policies with the hospital; do not infer them from examples. Validate critical-result alerts and downtime/failure handling. Test branch isolation and explicit patient import provenance. Add PostgreSQL end-to-end tests.
 **Exit:** Hospital-approved workflow and pricing policy configurations; acceptance evidence for pilot workflows; payment gates demonstrably reference the correct obligation and outstanding balance.
 
 ### Phase 4 — Staging and operations (target 5–8 days)
