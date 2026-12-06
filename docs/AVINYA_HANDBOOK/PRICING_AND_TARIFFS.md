@@ -97,6 +97,49 @@ For every selection, retain the mode, selected tariff/version, matched rule, pri
 
 A manual selection must not be a way to bypass payer restrictions, branch scope, effective dates, discount controls or payment authorization.
 
+### 3.6 Rule evaluation and precedence
+
+The implementation must use a documented, deterministic evaluation algorithm. Recommended order:
+
+1. Validate tenant, branch, service, patient eligibility and payer context from trusted server-side records.
+2. Select published tariff-plan versions effective at the configured pricing timestamp.
+3. Remove rules whose service, branch, department, patient category, payer, calendar or time-window conditions do not match.
+4. Apply scope specificity in this order, unless an explicitly approved policy defines a narrower supported hierarchy: service-specific; department-specific; branch default; tenant default.
+5. Within the same scope level, apply explicit administrator-configured priority.
+6. If multiple rules remain tied at the highest applicable scope and priority, reject the evaluation as ambiguous. Never use insertion order, database row order or arbitrary "first match" behavior.
+7. Apply explicit exclusions and eligibility constraints. A more-specific rule cannot expand eligibility beyond a higher-level hard restriction unless the policy model explicitly allows that override and records it.
+8. Return the selected rule, all relevant policy/version identifiers and a human-readable explanation.
+
+A rule must not be activated if static validation can identify an overlap or conflict for the same scope, priority and effective period. Runtime ambiguity checks remain necessary because dimensions such as patient category and payer may be dynamic.
+
+### 3.7 Logical data model
+
+The following logical records should be represented. Final table names, normalization and indexes are implementation decisions to be validated during the data-model contract.
+
+| Logical record | Responsibility |
+|---|---|
+| TariffPlan | Tenant-owned named tariff collection and lifecycle |
+| TariffPlanVersion | Immutable published version, effective dates, currency and publication approval |
+| TariffRule | Scope, conditions, priority, selection eligibility and link to a price |
+| ServicePrice | Amount, unit, quantity basis and service/item reference |
+| TimeWindow | Local start/end, applicable weekdays and cross-midnight behavior |
+| HolidayCalendar / Holiday | Tenant-managed calendar and dates |
+| PricingPolicy | Timestamp basis, selection mode, fallback and quote-expiry behavior |
+| DiscountPolicy | Eligibility, type, limits, stacking and approval requirements |
+| DiscountRequest / DiscountDecision | Requested concession, reason, requester, approver and outcome |
+| TaxRuleVersion | Applicable tax classification/rate and effective period |
+| PriceQuote | Temporary calculation result and expiry, before financial commitment |
+| PriceSnapshot | Immutable committed calculation inputs, outputs and policy references |
+| PricingAuditEvent | Attributable configuration, publication, selection and override history |
+
+Tenant-owned records must be stored in the tenant's database. Use stable identifiers and foreign-key or equivalent integrity rules within that tenant database. Do not create cross-tenant foreign keys or a global tariff table that can be queried by tenant runtime identities.
+
+### 3.8 Illustrative configuration (not a default)
+
+A hospital could configure a tenant default tariff, then define a branch-specific evening rule for a particular service, active only on selected weekdays and within a configured local-time window. The same service at another branch may use the tenant default. A manual selection mode may expose only eligible active tariff options to staff with the required permission.
+
+Any example rates, time windows, branch names or roles used in UI demos and tests must be clearly synthetic. They must not become seeded production prices or universal defaults.
+
 ## 4. Discounts, concessions and adjustments
 
 Discounts are separate from tariff selection and must be applied as an explicit, traceable adjustment after the eligible base tariff has been determined.
