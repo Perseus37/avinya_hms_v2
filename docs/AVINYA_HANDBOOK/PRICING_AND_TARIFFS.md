@@ -2,7 +2,7 @@
 
 **Document version:** 0.1.0  
 **Status:** Owner-directed design baseline; detailed pilot policy values remain configurable and pending hospital approval.  
-**Scope:** Product and architecture contract. This document does not claim that the pricing engine is implemented.
+**Scope:** Product and architecture contract. This document does not claim that the pricing engine is implemented. The proposed logical data model, HTTP API, lifecycle, migration and integration contracts are detailed in [PRICING_DATA_MODEL_AND_API.md](PRICING_DATA_MODEL_AND_API.md).
 
 ## 1. Purpose
 
