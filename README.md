@@ -13,6 +13,9 @@ Avinya HMS is a multi-tenant hospital management platform. The repository contai
 - **[Architecture Decision Records](docs/adr/README.md)** — binding decisions and the process for changing them.
 - **[Work Package Template](docs/templates/WORK_PACKAGE_TEMPLATE.md)** — required format for every implementation assignment.
 - **[ADR Template](docs/templates/ADR_TEMPLATE.md)** — required format for architecture changes.
+- **[Versioning & Change Control](docs/VERSIONING_AND_CHANGE_CONTROL.md)** — product, API, database and document version rules.
+- **[Workstream Ownership](docs/WORKSTREAM_OWNERSHIP.md)** — accountability, RACI and AI/human work allocation.
+- **[Pull Request Template](.github/pull_request_template.md)** — required evidence and review checklist.
 
 **Current first-release target:** one small-hospital controlled pilot in India. **Selected tenancy model:** database-per-tenant. **Architecture direction:** cost-conscious modular monolith with a separate SaaS control plane. No AI agent may merge, deploy, change these decisions or accept release risk without explicit human approval.
 
