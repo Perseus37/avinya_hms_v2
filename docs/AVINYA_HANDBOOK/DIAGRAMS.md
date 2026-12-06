@@ -103,3 +103,64 @@ flowchart TD
   PHARM -.-> AUDIT
   BILL -.-> AUDIT
 ~~~
+
+## Shared pricing and tariff evaluation
+~~~mermaid
+flowchart TD
+  CTX[Trusted tenant, branch, service and patient context]
+  TIME[Resolve configured pricing timestamp and tenant timezone]
+  POLICY[Load published tariff and pricing policy versions]
+  MATCH[Match service, scope, eligibility, calendar and time-window rules]
+  PRIORITY[Apply scope specificity and configured priority]
+  CONFLICT{One unambiguous eligible rule?}
+  ERROR[Reject quote and report configuration conflict]
+  MODE{Selection mode}
+  AUTO[Use automatic selection]
+  MANUAL[Show eligible choices to authorized staff]
+  OVERRIDE[Record authorized override and reason]
+  DISCOUNT[Evaluate concession and approval policy]
+  TAX[Apply tax classification and rounding policy]
+  QUOTE[Return explained itemized quote]
+  COMMIT[Revalidate and persist immutable price snapshot]
+  GATE[Evaluate payment policy against exact obligation]
+  CTX --> TIME --> POLICY --> MATCH --> PRIORITY --> CONFLICT
+  CONFLICT -->|No| ERROR
+  CONFLICT -->|Yes| MODE
+  MODE -->|Automatic only| AUTO
+  MODE -->|Manual| MANUAL
+  MODE -->|Automatic with override| AUTO
+  MANUAL --> DISCOUNT
+  AUTO --> OVERRIDE
+  OVERRIDE --> DISCOUNT
+  DISCOUNT --> TAX --> QUOTE --> COMMIT --> GATE
+~~~
+
+## Pricing policy and financial history boundaries
+~~~mermaid
+flowchart LR
+  subgraph Admin["Tenant administration"] 
+    CONFIG[Draft tariff and concession configuration]
+    APPROVE[Authorized review and publication]
+    VERSION[Immutable published policy versions]
+    CONFIG --> APPROVE --> VERSION
+  end
+  subgraph Pricing["Shared pricing domain"] 
+    EVAL[Deterministic rule evaluator]
+    QUOTE[Quote and explanation]
+    SNAP[Immutable price snapshot]
+    VERSION --> EVAL --> QUOTE --> SNAP
+  end
+  subgraph Consumers["Workflow and finance domains"] 
+    OPD[OPD and encounters]
+    LAB[Diagnostics and laboratory]
+    IPD[IPD and procedures]
+    PHARM[Pharmacy]
+    BILL[Invoices, payments, refunds and reconciliation]
+  end
+  OPD --> EVAL
+  LAB --> EVAL
+  IPD --> EVAL
+  PHARM --> EVAL
+  SNAP --> BILL
+  BILL --> GATE[Exact-obligation payment decision]
+~~~
