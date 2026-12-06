@@ -36,7 +36,7 @@ Important distinctions:
 | `backend/domains/billing/rcm_schemas.py` — `ClinicalChargePostRequest.unit_price_paise`, `gst_rate_percent`; `backend/domains/billing/router.py` — `/rcm/post-clinical-charge`; `rcm_services.post_clinical_charge()` | API accepts caller-supplied unit price and tax rate. If service ID is present and unit price is absent it resolves a tariff; if both are supplied, the supplied amount bypasses resolution. If neither is supplied, current code can fall back to zero. | Quote/snapshot reference; narrowly controlled manual-price exception | Normal callers must send service/workflow context and receive a quote. Manual amount entry requires separate capability, reason, configured approval and snapshot. Reject implicit zero pricing. Inventory all callers before contract change. |
 | `backend/domains/billing/router.py` — `add_line_item()`; `InvoiceLineItemCreate` | Requires a service ID and resolves unit price through `resolve_patient_service_price_paise()`; caller supplies quantity, description and GST rate. | Quote/commit API + billing invoice line linked to snapshot | Migrate to quote/snapshot reference. Tax rate must come from approved versioned tax configuration, not an arbitrary client value. Keep billing responsible for invoice lifecycle. |
 | `backend/domains/insurance/router.py` — claim adjudication | Compares invoice line amounts with plan tariff and room-rent cap to calculate insurer disallowance/eligible pool. | Payer contract adjudication / claim calculation | Keep this distinct from the price charged to the patient. Define contractual rules, copay and disallowance separately; do not rewrite invoice snapshots during claim adjudication. |
-| `backend/domains/pharmacy/models.py` — `InventoryBatch.unit_price_paise`; `backend/domains/pharmacy/router.py` — `dispense_medication()`; `backend/domains/procurement/services.py` — `issue_patient_indent()` | Batch price is set from purchase-order/GRN data in the procurement receiving path. Both prescription dispensing and ward-issue fulfillment copy that batch amount directly to patient invoice lines. | Separate medicine selling tariff/price policy plus batch acquisition-cost/valuation record | **High-priority classification gap:** the observed data lineage looks like acquisition cost, yet it is used as patient selling price. Confirm intended hospital policy, tax and margin/markup treatment. Split cost from selling price; do not silently reinterpret existing batch values. Preserve batch and issue provenance.
+| `backend/domains/pharmacy/models.py` — `InventoryBatch.unit_price_paise`; `backend/domains/pharmacy/router.py` — `dispense_medication()`; `backend/domains/procurement/services.py` — `issue_patient_indent()` | Batch price is set from purchase-order/GRN data in the procurement receiving path. Both prescription dispensing and ward-issue fulfillment copy that batch amount directly to patient invoice lines. The pharmacy UI displays the batch amount as well. | Separate medicine selling tariff/price policy plus batch acquisition-cost/valuation record | **High-priority classification gap:** the observed data lineage looks like acquisition cost, yet it is used as patient selling price. Confirm intended hospital policy, tax and margin/markup treatment. Split cost from selling price; do not silently reinterpret existing batch values. Preserve batch and issue provenance.
 
 ### 2.1 Important observed duplication / consistency risks
 
@@ -48,8 +48,20 @@ Important distinctions:
 6. Diagnostic order creation creates tasks and invokes auto-billing in the same workflow. The migration must preserve package-vs-child charging and avoid duplicate line items.
 7. Existing invoice lines do not have a required reference to a versioned tariff quote/snapshot in the inspected model.
 8. Pharmacy batch price flows from procurement purchase data into patient billing in both prescription dispense and ward indent issue paths; cost-versus-selling-price semantics need explicit correction before pilot pricing.
+9. The cashier workspace contains local sample pricing and client-side totals/receipt generation; confirm whether it is a prototype or reachable pilot UI before relying on it.
 
 These are source observations, not a complete runtime call graph. Search all callers and tests before selecting a migration order.
+
+## 2.2 Frontend observations
+
+| UI path | Observed behavior | Migration implication |
+|---|---|---|
+| `hospital-ui/src/workspaces/diagnostics/DiagnosticsWorkspace.tsx` | Displays `base_price_paise` from the diagnostic service catalog. | Replace display-only catalog amount with a permissioned quote/price preview; do not let UI calculate payable totals. |
+| `hospital-ui/src/workspaces/pharmacy/PharmacyWorkspace.tsx` and `hospital-ui/src/api/pharmacyApi.ts` | Displays `batch.unit_price_paise` and posts dispense quantities; backend derives invoice value from the batch amount. | UI must distinguish acquisition cost from patient selling price and display the committed/quoted patient amount, not cost by default. |
+| `hospital-ui/src/workspaces/adt/InpatientAdmissionWorkspace.tsx` | Displays bed daily tariff values. | Show configured quote/charge estimate from the pricing contract, with effective period and scope; avoid independent frontend tariff calculations. |
+| `hospital-ui/src/workspaces/billing/CashierCounterWorkspace.tsx` | Contains local sample bill items, editable local unit prices, GST/discount arithmetic and locally generated invoice/receipt presentation. No backend billing API usage was observed in this file scan. | Treat as a prototype/demo surface until proven otherwise. It must not be used as a live financial workflow; migrate to server-owned quote, invoice, discount approval, payment and receipt APIs. Confirm whether this workspace is mounted in the pilot build. |
+
+Frontend observations are based on selected files at the same main commit. A complete UI/API caller trace remains open.
 
 ## 3. Target ownership and mapping rules
 
@@ -178,6 +190,8 @@ Dependencies include a frozen pricing contract, pilot service catalog, finance/t
 - [x] Identified multiple service pricing resolvers and separate bed/surgery charge paths.
 - [x] Recorded the preliminary source-to-target map and proposed staged sequence.
 - [ ] Exhaustive repository-wide search of all price fields and callers.
+- [x] Selected frontend scan found catalog/bed/batch price displays and a cashier workspace with local sample pricing and client-side billing arithmetic.
+- [ ] Trace every frontend billing action to live API routes and confirm prototype/demo components are excluded from the pilot.
 - [x] Trace pharmacy prescription dispense and ward indent issue: both bill `InventoryBatch.unit_price_paise`; procurement receiving propagates PO unit price into the batch.
 - [ ] Confirm whether the pharmacy batch amount is intended as acquisition cost or patient selling price; define separate patient-facing tariff and tax treatment.
 - [ ] Confirm all callers of both surgery billing paths and bed charge paths.
@@ -186,6 +200,6 @@ Dependencies include a frozen pricing contract, pilot service catalog, finance/t
 - [ ] Freeze schema/API contract and implementation acceptance criteria.
 - [ ] Approve application implementation and migration work.
 
-**Next engineering action:** complete the remaining exhaustive call-site and field inventory across frontend payloads, scheduled jobs, integration entry points and all invoice-line creation paths. Resolve the pharmacy acquisition-cost versus patient-selling-price issue and confirm all surgery/bed callers before proposing a database migration.
+**Next engineering action:** complete the remaining exhaustive call-site and field inventory across scheduled jobs, integration entry points and all invoice-line creation paths; trace every frontend billing action to live API routes. Resolve the pharmacy acquisition-cost versus patient-selling-price issue and confirm the cashier workspace is not a live billing path, plus all surgery/bed callers, before proposing a database migration.
 
 **Approval boundary:** This document is a design/inventory artifact only. It does not authorize application code changes, database migrations, pricing defaults, payment gates, merges or deployment.
