@@ -1,6 +1,6 @@
 # Architecture Diagrams
 
-**Version:** 1.0.0. These Mermaid diagrams are version-controlled source diagrams. They describe intended boundaries, not proof that current implementation satisfies them. Update diagrams in the same PR as architecture changes.
+**Version:** 1.1.0. These Mermaid diagrams are version-controlled source diagrams. They describe intended boundaries, not proof that current implementation satisfies them. Update diagrams in the same PR as architecture changes.
 
 ## System context
 ~~~mermaid
@@ -130,7 +130,8 @@ flowchart TD
   MODE -->|Manual| MANUAL
   MODE -->|Automatic with override| AUTO
   MANUAL --> DISCOUNT
-  AUTO --> OVERRIDE
+  AUTO -->|Automatic only| DISCOUNT
+  AUTO -->|Override mode| OVERRIDE
   OVERRIDE --> DISCOUNT
   DISCOUNT --> TAX --> QUOTE --> COMMIT --> GATE
 ~~~
