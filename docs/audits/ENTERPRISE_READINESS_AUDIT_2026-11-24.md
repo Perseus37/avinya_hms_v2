@@ -1714,3 +1714,25 @@ Do not bundle the AUD-004 identity redesign, privacy enforcement, payment gates,
 5. Add tests for BCMA before dispense, BCMA after partial dispense, repeat administration, return without a prior issue, partial returns, and reconciliation of prescription quantity, batch stock, invoice lines, and eMAR events.
 
 **Disposition:** This finding concerns semantic and transactional coupling between the clinical administration counter and pharmacy stock-issue/return accounting. It is distinct from ER-013 (direct eMAR administration can bypass BCMA), ER-015 (FEFO override contract mismatch), ER-037/ER-038 (controlled-substance and medication-return disclosure), and ER-016/ER-017 (financial receipt reversal and payment idempotency). It does not claim that every BCMA administration causes an inventory discrepancy; the mismatch occurs when the BCMA route is used without a matching pharmacy issue or after a partial issue.
+
+
+### ER-079 — Pre-verification diagnostic result edits overwrite the current value without a revision history
+
+**Severity: P1 / High**
+
+**Evidence:**
+- `backend/domains/diagnostics/router.py`, `submit_task_result()`, PATCH `/api/diagnostics/tasks/{task_id}/result`: the valid transition table explicitly permits `RESULT_ENTERED → RESULT_ENTERED`. Each such request replaces `task.result_value`, `task.result_notes`, `task.is_critical_panic`, and `task.performed_by_id` with the latest payload. The handler does not create a separate result-revision/amendment record or retain the superseded value before committing.
+- `backend/domains/diagnostics/models.py`, `DiagnosticTask`: the current result is stored in mutable columns on the task. There is no linked result-version, amendment-reason, prior-value, or correction-approval entity in the inspected diagnostic model. `previous_result_value` is delta-check context from prior patient investigations, not the previous version of this task's result.
+- `backend/core/audit.py`, `AuditMixin` and `stamp_audit_actor()`: the mixin maintains timestamps and a latest `updated_by_id`; it does not preserve old/new field values as an append-only clinical result history. The inspected diagnostic route does not emit a separate immutable result-amendment event.
+- `tests/test_05_diagnostics_and_lis.py`: tests cover result entry, transition to verification, separation of duties, completion, and rejection of an HL7 overwrite after verification. They do not test repeated `RESULT_ENTERED` updates, preservation of superseded values, mandatory correction reasons, or an auditable amendment trail before verification.
+
+**Impact:** Before independent verification, a subsequent result-entry request can silently replace the previously entered value and notes. The task then exposes only the latest value and latest performer; a reviewer cannot reconstruct the earlier entry or determine why it changed from the diagnostic task record. This weakens clinical accountability, discrepancy investigation, and defensible correction history. The finding does not claim that verified results can be overwritten: the handler explicitly locks tasks in `VERIFIED` status, and the existing HL7 test confirms rejection of an overwrite after verification.
+
+**Required closure evidence:**
+1. Preserve every result submission as an append-only version/event with task ID, value/notes, critical flag, performer, timestamp, source (manual or interface), and correlation/message identifier where applicable.
+2. Require an amendment/correction reason for a subsequent result submission; retain the superseded version and make the current version explicit.
+3. Ensure verification is bound to a specific result version/hash so that any later correction requires a new independent verification and cannot inherit the prior approval.
+4. Expose the current result and its amendment lineage through privacy-authorized read paths, while avoiding unnecessary duplication of clinical values in general security logs.
+5. Add tests for repeated pre-verification submissions, amendment reason validation, preservation and ordering of versions, verification of the exact version, correction after verification, and HL7/manual source provenance.
+
+**Disposition:** This is distinct from ER-023 and ER-036, which concern patient-specific privacy decisions missing from diagnostic result mutation responses; ER-034 concerns diagnostic order mutation responses; and ER-044 concerns PACS metadata disclosure. ER-079 concerns the integrity and reconstructability of the clinical result itself. It also does not duplicate ER-005's database-level audit immutability concern: the specific gap here is that the diagnostic result workflow does not create a result-version/amendment record even when the generic audit mixin updates the latest actor/timestamp.
