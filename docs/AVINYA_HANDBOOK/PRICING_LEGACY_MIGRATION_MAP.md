@@ -36,7 +36,7 @@ Important distinctions:
 | `backend/domains/billing/rcm_schemas.py` — `ClinicalChargePostRequest.unit_price_paise`, `gst_rate_percent`; `backend/domains/billing/router.py` — `/rcm/post-clinical-charge`; `rcm_services.post_clinical_charge()` | API accepts caller-supplied unit price and tax rate. If service ID is present and unit price is absent it resolves a tariff; if both are supplied, the supplied amount bypasses resolution. If neither is supplied, current code can fall back to zero. | Quote/snapshot reference; narrowly controlled manual-price exception | Normal callers must send service/workflow context and receive a quote. Manual amount entry requires separate capability, reason, configured approval and snapshot. Reject implicit zero pricing. Inventory all callers before contract change. |
 | `backend/domains/billing/router.py` — `add_line_item()`; `InvoiceLineItemCreate` | Requires a service ID and resolves unit price through `resolve_patient_service_price_paise()`; caller supplies quantity, description and GST rate. | Quote/commit API + billing invoice line linked to snapshot | Migrate to quote/snapshot reference. Tax rate must come from approved versioned tax configuration, not an arbitrary client value. Keep billing responsible for invoice lifecycle. |
 | `backend/domains/insurance/router.py` — claim adjudication | Compares invoice line amounts with plan tariff and room-rent cap to calculate insurer disallowance/eligible pool. | Payer contract adjudication / claim calculation | Keep this distinct from the price charged to the patient. Define contractual rules, copay and disallowance separately; do not rewrite invoice snapshots during claim adjudication. |
-| `backend/domains/pharmacy/models.py` — `Batch.unit_price_paise` | A batch-level unit price exists. The inspected model alone does not establish whether it is acquisition cost, stock valuation or patient selling price. | Potential procurement cost / inventory valuation; patient tariff only if separately evidenced | **Not mapped to patient tariff yet.** Inspect pharmacy dispensing, sale and invoice call sites before deciding. Never copy a batch cost into a patient quote by assumption. |
+| `backend/domains/pharmacy/models.py` — `InventoryBatch.unit_price_paise`; `backend/domains/pharmacy/router.py` — `dispense_medication()`; `backend/domains/procurement/services.py` — `issue_patient_indent()` | Batch price is set from purchase-order/GRN data in the procurement receiving path. Both prescription dispensing and ward-issue fulfillment copy that batch amount directly to patient invoice lines. | Separate medicine selling tariff/price policy plus batch acquisition-cost/valuation record | **High-priority classification gap:** the observed data lineage looks like acquisition cost, yet it is used as patient selling price. Confirm intended hospital policy, tax and margin/markup treatment. Split cost from selling price; do not silently reinterpret existing batch values. Preserve batch and issue provenance.
 
 ### 2.1 Important observed duplication / consistency risks
 
@@ -47,6 +47,7 @@ Important distinctions:
 5. The RCM charge API allows caller-provided amount/tax to bypass the service tariff resolver; an omitted amount without service resolution can become zero.
 6. Diagnostic order creation creates tasks and invokes auto-billing in the same workflow. The migration must preserve package-vs-child charging and avoid duplicate line items.
 7. Existing invoice lines do not have a required reference to a versioned tariff quote/snapshot in the inspected model.
+8. Pharmacy batch price flows from procurement purchase data into patient billing in both prescription dispense and ward indent issue paths; cost-versus-selling-price semantics need explicit correction before pilot pricing.
 
 These are source observations, not a complete runtime call graph. Search all callers and tests before selecting a migration order.
 
@@ -177,13 +178,14 @@ Dependencies include a frozen pricing contract, pilot service catalog, finance/t
 - [x] Identified multiple service pricing resolvers and separate bed/surgery charge paths.
 - [x] Recorded the preliminary source-to-target map and proposed staged sequence.
 - [ ] Exhaustive repository-wide search of all price fields and callers.
-- [ ] Confirm pharmacy batch price meaning and all dispensing-to-invoice paths.
+- [x] Trace pharmacy prescription dispense and ward indent issue: both bill `InventoryBatch.unit_price_paise`; procurement receiving propagates PO unit price into the batch.
+- [ ] Confirm whether the pharmacy batch amount is intended as acquisition cost or patient selling price; define separate patient-facing tariff and tax treatment.
 - [ ] Confirm all callers of both surgery billing paths and bed charge paths.
 - [ ] Reconcile legacy source values and active service catalog with pilot hospital.
 - [ ] Approve workflow-specific timestamp, tax, payer, discount and payment policies.
 - [ ] Freeze schema/API contract and implementation acceptance criteria.
 - [ ] Approve application implementation and migration work.
 
-**Next engineering action:** complete the exhaustive call-site and field inventory, especially pharmacy, surgery, bed charging, UI payloads, scheduled jobs and all invoice-line creation paths. Update this map with exact caller evidence before proposing a database migration.
+**Next engineering action:** complete the remaining exhaustive call-site and field inventory across frontend payloads, scheduled jobs, integration entry points and all invoice-line creation paths. Resolve the pharmacy acquisition-cost versus patient-selling-price issue and confirm all surgery/bed callers before proposing a database migration.
 
 **Approval boundary:** This document is a design/inventory artifact only. It does not authorize application code changes, database migrations, pricing defaults, payment gates, merges or deployment.
