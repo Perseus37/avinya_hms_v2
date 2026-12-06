@@ -6,6 +6,7 @@
 - Define staged inventory, pricing-domain, invoice-snapshot and workflow migration gates; no application implementation is authorized.
 - Trace pharmacy batch unit price from procurement receiving into prescription and ward patient invoices; flag cost-versus-selling-price classification for owner review.
 - Record selected frontend tariff displays and the cashier workspace's local sample pricing/client-side billing behavior for pilot-scope verification.
+- Extend the repository inventory to distinguish control-plane SaaS pricing from patient tariffs, identify background-worker scope and downstream financial report consumers, and record invoice-level discount/tax provenance gaps.
 
 ## 1.2.0 — 2026-12-06
 - Add proposed pricing logical data model, lifecycle/state contracts and REST API surface.
