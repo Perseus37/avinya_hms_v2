@@ -250,3 +250,18 @@ The following observations are from direct inspection of the listed `main` basel
 **Critical billing integrity note:** The repository currently has multiple event-driven paths that can post equivalent charges (notably surgery, and bed accommodation via census versus discharge). Migration must first select a single authoritative charge event path per workflow, define stable source references and idempotency scope, and run shadow comparisons before enabling the new resolver. Merely redirecting each existing function to a new resolver is insufficient if duplicate handlers remain active.
 
 **Frontend boundary:** The cashier workspace's locally calculated invoice is not an authoritative backend billing record based on the inspected file. Confirm whether this workspace is still active in the pilot before spending implementation effort; if active, it requires a complete server-backed billing integration rather than a visual tariff refactor.
+
+
+### 2.6 Additional legacy price-bearing master data
+
+| Model / API surface | Current field or behavior | Target treatment |
+|---|---|---|
+| `ServiceCatalog` / diagnostics catalog schemas | `base_price_paise` is persisted and can be updated through the diagnostic catalog update schema/router. | Preserve as a legacy migration input only. New patient quotes should use published tariff versions, with catalog price retained only as a clearly defined fallback during a controlled transition. |
+| `DoctorProfile` | `consultation_fee_paise` is read by OPD auto-billing. | Map doctor/consultation-specific rates into service/department/provider-scoped tariff rules. Do not blindly copy a doctor profile fee into a universal consultation tariff. |
+| `Bed` and `BedTransferLog` | `base_daily_rate_paise` is the current default; transfer log `unit_price_paise` locks a historical rate at transfer. | Map room class/bed type/branch/time/payer into accommodation tariff rules. Preserve every historical locked transfer amount and the exact effective interval. |
+| `OperationTheatre` | `hourly_rate_paise` drives OT facility charges. | Map to duration-based facility tariff rules with configured rounding/minimum-duration policy. |
+| `SurgicalImplantLog` | `unit_price_paise` is used when posting implant/prosthetic/stent charges. | Identify whether it represents procurement cost, charge price or an approved manual amount. Require traceable item master, batch/serial, supplier and patient-sale price semantics before migration. |
+| `BloodBag` | `processing_fee_paise` is billed when a bag is issued. | Map as a separate processing service tariff; retain component, compatibility, traceability and statutory controls independently of the fee. |
+| `InventoryBatch` | `unit_price_paise` is accepted at receipt and later reused as the patient invoice price. | Separate acquisition-cost valuation from patient-facing sale price; do not transform historical batch cost into a tariff without owner-approved interpretation. |
+
+The RCM request schema explicitly permits optional `unit_price_paise` overrides and accepts a GST rate field. This is a public API contract risk, not merely an internal helper concern. The new API should make ordinary tariff selection explicit and expose manual price exceptions as a separate permissioned workflow with reason, approver, and immutable decision evidence.
