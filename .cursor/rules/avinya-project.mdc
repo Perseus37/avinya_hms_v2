@@ -1,0 +1,10 @@
+---
+description: Mandatory Avinya HMS project-wide architecture, safety, and contributor rules
+alwaysApply: true
+---
+
+Before any work, read and follow the repository root `AGENTS.md`. Then read `docs/AVINYA_PROJECT_CHARTER.md`, `docs/PROJECT_STATE.md`, and `docs/CONTRIBUTOR_PLAYBOOK.md`. Chat history is not the source of truth.
+
+The first release is one small-hospital controlled pilot in India. The selected tenancy architecture is database-per-tenant; one clinic is one tenant; branches are isolated; patient IMPORT/PULL must be explicit and auditable. Preserve the modular-monolith direction. Do not silently change these decisions.
+
+Use an isolated branch/worktree per task and disjoint file ownership for parallel agents. Do not edit main directly. Do not merge, deploy, publish, change production resources, use real patient data, or accept risk without explicit human approval. Require tests, evidence, documentation updates and a handover for every task.

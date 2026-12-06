@@ -2,6 +2,27 @@
 
 Avinya HMS is a multi-tenant hospital management platform. The repository contains a FastAPI hospital API, a separate SaaS control-plane application, a React onboarding console, PostgreSQL/Alembic tooling, Redis integration, and a pytest suite.
 
+# Project governance — start here
+
+> **For every human and AI contributor:** read [AGENTS.md](AGENTS.md) before doing work. The documents below are the durable source of truth for project intent, current state and engineering rules. Chat history is not the project record.
+
+- **[Project Charter](docs/AVINYA_PROJECT_CHARTER.md)** — mission, first-release scope, pilot success criteria and decision authority.
+- **[Live Project State & Handover](docs/PROJECT_STATE.md)** — current stage, verified baseline, blockers, workstreams and next action. Update this as work progresses.
+- **[Contributor & AI Agent Playbook](docs/CONTRIBUTOR_PLAYBOOK.md)** — onboarding, work packages, isolated worktrees, parallel-agent rules, testing, review and handover.
+- **[Architecture Boundaries & System Map](docs/architecture/DECISIONS_AND_BOUNDARIES.md)** — intended topology, trust boundaries, patient/branch rules and Mermaid diagrams.
+- **[Architecture Decision Records](docs/adr/README.md)** — binding decisions and the process for changing them.
+- **[Work Package Template](docs/templates/WORK_PACKAGE_TEMPLATE.md)** — required format for every implementation assignment.
+- **[ADR Template](docs/templates/ADR_TEMPLATE.md)** — required format for architecture changes.
+- **[Versioning & Change Control](docs/VERSIONING_AND_CHANGE_CONTROL.md)** — product, API, database and document version rules.
+- **[Workstream Ownership](docs/WORKSTREAM_OWNERSHIP.md)** — accountability, RACI and AI/human work allocation.
+- **[Pull Request Template](.github/pull_request_template.md)** — required evidence and review checklist.
+
+**Current first-release target:** one small-hospital controlled pilot in India. **Selected tenancy model:** database-per-tenant. **Architecture direction:** cost-conscious modular monolith with a separate SaaS control plane. No AI agent may merge, deploy, change these decisions or accept release risk without explicit human approval.
+
+These governance documents establish intent and process; they do not prove that source code already satisfies the architecture or that the product is production-ready. Use code, migrations, tests, current audit evidence and independent review to establish implementation status.
+
+---
+
 ## Repository map
 
 ```text
