@@ -1691,3 +1691,26 @@ Do not bundle the AUD-004 identity redesign, privacy enforcement, payment gates,
 4. Verify the limiter is effective across application workers and fails according to an explicit security policy when Redis is unavailable; document any independent edge rate limit as defense in depth.
 
 **Disposition:** This finding concerns the MFA-disable verification endpoint's missing online-guessing controls. It is distinct from ER-071 (self-service account-unlock token replay), ER-067 (SIEM coverage), ER-072/ER-075 (initial credential activation), and the existing MFA login verification tests. It does not claim that MFA can be disabled without an authenticated session, the current password, and a valid MFA code.
+
+
+### ER-078 — BCMA administration mutates the pharmacy dispense counter without an inventory issue
+
+**Severity: P1 / High**
+
+**Evidence:**
+- `backend/domains/pharmacy/services.py`, `execute_bcma_administration()`: after successful bedside verification, it creates the `MedicationAdministrationLog` and `BCMAScanAuditLog`, then increments `rx_item.dispensed_quantity` by one when the counter is below `requested_quantity`. The increment is independent of the actual administered dose quantity and does not reference or decrement an `InventoryBatch`.
+- `backend/domains/pharmacy/models.py`, `PrescriptionItem.dispensed_quantity`: the field is constrained to `0 <= dispensed_quantity <= requested_quantity` and is the shared quantity counter used by the pharmacy dispensing and return workflows.
+- `backend/domains/pharmacy/router.py`, `dispense_medication()`: calculates remaining pharmacy quantity from `requested_quantity - dispensed_quantity`, decrements a selected inventory batch, and increments the same counter by the quantity issued.
+- `backend/domains/pharmacy/router.py`, `return_dispensed_medication()`: permits a return up to the current `dispensed_quantity`, restores that quantity to the selected inventory batch, and decrements the same counter. The return operation does not establish that the quantity being returned originated from that batch's prior dispense transaction.
+- `BCMAVerificationRequest` and `/bcma/verify-and-administer` do not require a pharmacy dispense/issue reference or inventory batch. The reviewed `tests/test_49_bcma_and_controlled_substances.py` tests BCMA verification, duplicate scans, and concurrency, but does not prove that BCMA leaves the pharmacy dispense counter unchanged or that an administered-but-not-issued item cannot be returned as inventory.
+
+**Impact:** When BCMA is used before pharmacy dispensing or after only a partial issue, bedside administration can increase the quantity that pharmacy believes has been dispensed without decrementing physical stock or creating the corresponding batch/invoice issue. That can reduce the remaining quantity available for legitimate dispensing and can allow the return workflow to restore stock for a quantity that was never issued from the selected batch. The same field is being used for two different lifecycle facts: pharmacy stock issued and doses administered. This is a source-level accounting/inventory-integrity failure mode; no production stock discrepancy is asserted.
+
+**Required closure evidence:**
+1. Separate pharmacy-issued quantity from administered-dose quantity; do not mutate the stock-dispense counter from BCMA.
+2. Link each pharmacy issue to its prescription item, batch, quantity, actor, timestamp, and invoice/issue reference, and require returns to reverse a specific prior issue with remaining returnable quantity.
+3. Keep BCMA administration records as a separate clinical event stream, with dose units and scheduled-dose identity; do not infer inventory movement from an administration event.
+4. Define and enforce whether bedside administration is allowed before a pharmacy issue, including an explicit emergency/ward-stock workflow where applicable.
+5. Add tests for BCMA before dispense, BCMA after partial dispense, repeat administration, return without a prior issue, partial returns, and reconciliation of prescription quantity, batch stock, invoice lines, and eMAR events.
+
+**Disposition:** This finding concerns semantic and transactional coupling between the clinical administration counter and pharmacy stock-issue/return accounting. It is distinct from ER-013 (direct eMAR administration can bypass BCMA), ER-015 (FEFO override contract mismatch), ER-037/ER-038 (controlled-substance and medication-return disclosure), and ER-016/ER-017 (financial receipt reversal and payment idempotency). It does not claim that every BCMA administration causes an inventory discrepancy; the mismatch occurs when the BCMA route is used without a matching pharmacy issue or after a partial issue.
