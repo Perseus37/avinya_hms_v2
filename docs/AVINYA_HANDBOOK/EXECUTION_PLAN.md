@@ -1,6 +1,6 @@
 # First-Pilot Execution Plan
 
-**Version:** 1.0.0 | **Target:** One small hospital, controlled pilot | **Availability assumption:** Product owner full-time, AI agents assisting.
+**Version:** 1.1.0 | **Target:** One small hospital, controlled pilot | **Availability assumption:** Product owner full-time, AI agents assisting.
 
 ## Delivery estimate
 Approximately 4–7 weeks focused engineering under favorable conditions; plan against 5–8 weeks as the safer range. This is not a guarantee. External clinical/security/privacy/legal/hospital reviews and partner work can extend it.
@@ -20,20 +20,20 @@ Prove DB-per-tenant isolation using separate credentials and disposable PostgreS
 **Exit:** Independent security evidence; no unresolved P0; P1 dispositions approved by accountable humans.
 
 ### Phase 3 — Small-hospital workflows (target 6–9 days)
-Validate registration/identity, OPD, IPD/ADT, diagnostics, pharmacy/medication administration, billing/refunds and reports. Validate critical-result alerts and downtime/failure handling. Test branch isolation and explicit patient import provenance. Add PostgreSQL end-to-end tests.
-**Exit:** Hospital-approved process maps and acceptance evidence for pilot workflows.
+Validate registration/identity, OPD, IPD/ADT, diagnostics, pharmacy/medication administration, billing/refunds and reports. Define and implement the shared pricing contract before connecting payment gates: configurable tariff plans and versions, branch/department/service scope, time windows, selection modes, discount approvals, tax/rounding and immutable price snapshots. Confirm pilot tariff and payment policies with the hospital; do not infer them from examples. Validate critical-result alerts and downtime/failure handling. Test branch isolation and explicit patient import provenance. Add PostgreSQL end-to-end tests.
+**Exit:** Hospital-approved workflow and pricing policy configurations; acceptance evidence for pilot workflows; payment gates demonstrably reference the correct obligation and outstanding balance.
 
 ### Phase 4 — Staging and operations (target 5–8 days)
 Reproducible installation and PostgreSQL migrations; DB plus attachment backup/restore; measured RPO/RTO; restore compatibility and session fencing; monitoring, alert routing, secrets/key recovery, incident procedures, representative load, deployment/rollback/downtime/support runbooks.
 **Exit:** Staging release passes gates; restore and incident drills signed off.
 
 ### Phase 5 — Pilot preparation (target 3–5 engineering days)
-Configure tenant with least privilege; train staff; test with synthetic data; confirm migration, support hours, incident contacts and escalation; obtain hospital, clinical, security/privacy and product-owner sign-offs.
+Configure tenant with least privilege; configure and review the hospital's tariff, discount, tax and payment policies; train staff; test with synthetic data; confirm migration, support hours, incident contacts and escalation; obtain hospital, clinical, security/privacy and product-owner sign-offs.
 **Exit:** Explicit written pilot authorization. No live patient use before approval.
 
 ## Scope guard
-Baseline: registration/UHID/MRN, staff access/audit, OPD and agreed IPD, diagnostics/verification/critical results, pharmacy/inventory/medication safety, billing/payments/refunds, essential reports, monitoring, backup/restore.
-
+Baseline: registration/UHID/MRN, staff access/audit, OPD and agreed IPD, diagnostics/verification/critical results, pharmacy/inventory/medication safety, shared pricing/tariffs/concessions, billing/payments/refunds, essential reports, monitoring, backup/restore.
+ 
 Defer unless hospital requires and approves: patient portal, large group management, advanced BI, broad analyzer integration, complex TPA automation, multi-region HA, autonomous AI clinical features and microservices.
 
 ## Pilot release gates
@@ -45,7 +45,7 @@ Defer unless hospital requires and approves: patient portal, large group managem
 | Privacy/access | Purpose/permission tests for read/write/export/job/integration | Privacy/security reviewer |
 | Audit integrity | Raw SQL and privileged-path tamper tests | Security/DB reviewer |
 | Clinical safety | Workflow tests, amendment lineage, critical alert acknowledgement/escalation, medication safeguards | Clinical lead |
-| Financial integrity | Payment/refund/idempotency/reconciliation tests | Finance/hospital owner |
+| Financial integrity | Tariff/discount/tax snapshots, payment/refund/idempotency/reconciliation tests | Finance/hospital owner |
 | Recovery | DB + attachment restore drill and measured RPO/RTO | Operations owner |
 | Operations | Monitoring, alert, incident, downtime and rollback drills | Release owner |
 | Hospital readiness | Training, support and operational sign-off | Hospital owner |
