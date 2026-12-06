@@ -1,6 +1,6 @@
 # Architecture and Product Decision Register
 
-**Version:** 1.0.0
+**Version:** 1.1.0
 
 Record every material decision here. Do not rewrite history to hide reversals; add a new decision that supersedes the old one.
 
@@ -43,6 +43,9 @@ Template:
 ### ADR-009 — AI agents are contributors, not release authorities
 **Status:** Accepted. Agents may inspect, plan, implement and test bounded work; they cannot approve their own changes, accept material risk, merge or deploy without explicit human authorization.
 
+### ADR-010 — Configurable shared pricing and tariff policies
+**Status:** Accepted product direction; detailed hospital policy values remain pending. Avinya HMS must provide a shared pricing/tariff capability in which each tenant's authorized administrators configure tariff plans, time windows, eligibility, scope, rule precedence, selection mode, concessions and approval authority. Support automatic selection, manual selection and automatic selection with authorized override. No hospital-specific rates, time periods, discount thresholds or approval hierarchy may be hardcoded. Published tariff versions and committed price/tax/discount snapshots are historically immutable. Pricing is a shared domain consumed by billing and clinical/operational workflows; domains must not duplicate calculations. See PRICING_AND_TARIFFS.md for the design contract and acceptance criteria. This decision does not approve any particular pilot tariff, discount threshold, tax treatment, payment gate or manual override role; those require hospital/product-owner configuration and approval.
+
 ## Pending decisions — do not guess
 - Pilot hospital workflow list, roles, departments and branch count.
 - Hosting provider/region, network topology and support model.
@@ -52,5 +55,7 @@ Template:
 - Backup RPO/RTO and availability targets agreed with hospital.
 - Clinical escalation and downtime procedure approved by hospital leadership.
 - Whether insurance/TPA is required for pilot.
+- Pilot pricing timestamp basis per workflow, tariff values/time windows, manual-selection permissions, discount approval matrix, tax treatment and quote-expiry rules.
+- OPD/lab/IPD payment, deposit, credit and authorization gates.
 
 Schema-per-tenant is not the current approved direction. Database-per-tenant remains the baseline unless superseded by an approved ADR.
