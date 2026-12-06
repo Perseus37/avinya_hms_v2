@@ -1,5 +1,10 @@
 # Handbook Changelog
 
+## 1.3.0 — 2026-12-06
+- Add a preliminary source-to-target map for legacy pricing fields and charge-posting paths.
+- Record observed duplicate service resolvers, bed/surgery charge paths and caller-supplied RCM price risks.
+- Define staged inventory, pricing-domain, invoice-snapshot and workflow migration gates; no application implementation is authorized.
+
 ## 1.2.0 — 2026-12-06
 - Add proposed pricing logical data model, lifecycle/state contracts and REST API surface.
 - Record current legacy pricing sources and a staged canonical-resolver migration strategy.
