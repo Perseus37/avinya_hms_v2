@@ -493,9 +493,10 @@ def test_dep_02a_pilot_role_permission_baseline(multi_tenant_env):
 
         assert "clinical:read" in codes("ROLE_DOCTOR")
         assert {"nursing:read", "nursing:write"}.issubset(codes("ROLE_NURSE"))
-        assert {"patients:read", "patients:write", "opd:read", "opd:write"}.issubset(codes("ROLE_RECEPTION"))
+        assert {"patients:read", "patients:register", "opd:read", "opd:write"}.issubset(codes("ROLE_RECEPTION"))
         assert {"patients:read", "diagnostics:read", "diagnostics:write"}.issubset(codes("ROLE_LAB_TECH"))
         assert "diagnostics:verify" not in codes("ROLE_LAB_TECH")
+        assert "patients:write" not in codes("ROLE_RECEPTION")
         assert "billing:write" not in codes("ROLE_RECEPTION")
         assert "clinical:write" not in codes("ROLE_RECEPTION")
         assert "insurance:write" not in codes("ROLE_BILLING")
