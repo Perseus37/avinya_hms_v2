@@ -1,5 +1,9 @@
 # Handbook Changelog
 
+## 1.8.1 — 2026-12-12
+- Refine payer gap analysis after inspecting InsurancePreAuth and InsuranceClaim models/routes: existing encounter/diagnosis-linked preauthorization and invoice-level claim settlement are present.
+- Clarify remaining gaps in service/obligation scope, authorization validity/history, gate linkage, payer responsibility allocation and claim-to-receipt reconciliation.
+
 ## 1.8.0 — 2026-12-12
 - Define Billing as the single authority for charge obligations, invoices, receipts, allocations, deposits, refunds, reversals, balances and reconciliation.
 - Establish domain boundaries between operational source events, Pricing snapshots, Billing settlement facts, payer/RCM evidence and workflow gate decisions.
