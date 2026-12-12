@@ -1,5 +1,13 @@
 # Handbook Changelog
 
+## 1.13.0 — 2026-12-12
+- Extend patient financial writer audit to include Billing manual line entry, ordinary receipt posting, separate insurance settlement and NHCX SETTLED callback writers.
+- Record that NHCX approval/adjudication is distinct from settlement and that exact settlement replay is handled separately from the ordinary insurance route.
+- Distinguish Stripe SaaS subscription webhook from patient payment processing; record patient provider discovery as incomplete.
+- Record cashier workspace's local-only patient settlement/receipt flow as a server-authority integration gap.
+- Expand required work for dynamic call sites, worker registry, provider configuration and PostgreSQL replay/concurrency tests.
+
+
 ## 1.12.0 — 2026-12-12
 - Add a pilot financial/charge-policy decision register (FIN-001–FIN-017) covering workflow scope, IPD occupancy, surgery, diagnostics, pharmacy, blood bank, OPD/lab gates, deposits, discounts, GST, refunds, payer and downtime.
 - Distinguish accepted architecture guardrails from pending hospital finance/clinical/legal policy choices; include approver ownership and implementation gates.
