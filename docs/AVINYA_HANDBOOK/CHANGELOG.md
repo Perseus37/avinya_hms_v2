@@ -1,5 +1,12 @@
 # Handbook Changelog
 
+## 1.16.0 — 2026-12-12
+- Map existing regression-test evidence for ordinary payments, NHCX settlement callbacks, insurer settlement, deposits, ward-indent returns and RCM charge idempotency.
+- Record the ordinary Billing receipt replay weakness: same reference with changed amount/method is not payload-conflict checked; payload transaction reference overrides the header idempotency key.
+- Add concrete PostgreSQL acceptance-test requirements for conflicting/concurrent retries and transaction rollback.
+- Reconfirm ChargeCaptureEvent foreign-key deletion behavior and compare it with ward-indent provenance constraints.
+
+
 ## 1.15.0 — 2026-12-12
 - Record the existing tenant payment-policy flag for unfinalized interim payments and distinguish stored configuration from an enforced workflow gate.
 - Extend the domain scan across audit, clinical, facility, federation, FHIR, identity, policies, quality, privacy, realtime, service operations and workforce; record bounded negative findings.
