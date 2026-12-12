@@ -1,3 +1,10 @@
+## 1.19.0 — 2026-12-12
+- Add a unified hospital workflow architecture and UX specification covering patient intake/appointment, direct service entry, OPD, diagnostics, pharmacy, direct IPD, emergency, billing, insurance, discharge, patient history and role-oriented workspaces.
+- Explicitly separate patient identity from service confirmation/activation and define configurable payment-gate actions and collection locations without assuming universal prepayment.
+- Add a mandatory field validation, formatting, provenance, security and test standard across frontend, APIs, domains, database, imports and integrations.
+- Add cross-cutting requirements for workflow recovery, idempotency/concurrency, durable tasks/notifications, clinical safety, privacy/consent, master data, documents, integrations, reporting, observability, offline boundaries and release evidence.
+- Keep hospital-specific operational/financial values and all implementation/migration decisions pending owner and relevant hospital/domain approval.
+
 ## 1.18.0 — 2026-12-12
 - Revalidate cashier settlement handler and UI API: confirm local-only invoice/receipt generation, hard-coded fallback patient identity, and absence of patient settlement API methods.
 - Record the cashier tax-invoice wording and fixed tax statement as requiring qualified tax/legal review and server-authoritative tax snapshots.
