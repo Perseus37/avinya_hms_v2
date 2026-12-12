@@ -1,6 +1,6 @@
 # Avinya HMS — Project Handbook
 
-**Handbook version:** 1.18.0 | **Status:** Proposed baseline, pending review and merge | **First release:** Controlled pilot at one small hospital
+**Handbook version:** 1.19.0 | **Status:** Proposed baseline, pending review and merge | **First release:** Controlled pilot at one small hospital
 
 This handbook is the durable source of truth for product intent, architecture constraints, engineering rules, delivery status and handover. Read it before making changes.
 
@@ -11,19 +11,22 @@ This handbook is the durable source of truth for product intent, architecture co
 4. [AI agent and contributor rules](AI_AGENT_RULES.md)
 5. [Execution plan and release gates](EXECUTION_PLAN.md)
 6. [Decision register](DECISIONS.md)
-7. [Pricing, tariffs and concessions](PRICING_AND_TARIFFS.md)
-8. [Pricing data model and API contracts](PRICING_DATA_MODEL_AND_API.md)
-9. [Legacy pricing migration map](PRICING_LEGACY_MIGRATION_MAP.md)
-10. [Billing integrity and charge ownership matrix](BILLING_INTEGRITY_AND_CHARGE_OWNERSHIP.md)
-11. [Payment obligations and workflow gates](PAYMENT_OBLIGATIONS_AND_WORKFLOW_GATES.md)
-12. [Payment legacy gap analysis](PAYMENT_LEGACY_GAP_ANALYSIS.md)
-13. [Canonical billing architecture and migration plan](CANONICAL_BILLING_ARCHITECTURE_AND_MIGRATION.md)
-14. [Charge event and caller inventory](CHARGE_EVENT_AND_CALLER_INVENTORY.md)
-15. [Canonical charge-event API contract](CANONICAL_CHARGE_EVENT_API_CONTRACT.md)
-16. [Expanded charge-caller revalidation](EXPANDED_CHARGE_CALLER_REVALIDATION.md)
-17. [Pilot financial policy decision register](PILOT_FINANCIAL_POLICY_DECISION_REGISTER.md)
-18. [Financial implementation work packages](FINANCIAL_IMPLEMENTATION_WORK_PACKAGES.md)
-19. [Architecture diagrams](DIAGRAMS.md)
+7. [Hospital workflow architecture and UX specification](WORKFLOW_ARCHITECTURE_AND_UX_SPEC.md)
+8. [Universal field validation standard](FIELD_VALIDATION_STANDARD.md)
+9. [Cross-cutting engineering and workflow standards](CROSS_CUTTING_ENGINEERING_AND_WORKFLOW_STANDARDS.md)
+10. [Pricing, tariffs and concessions](PRICING_AND_TARIFFS.md)
+11. [Pricing data model and API contracts](PRICING_DATA_MODEL_AND_API.md)
+12. [Legacy pricing migration map](PRICING_LEGACY_MIGRATION_MAP.md)
+13. [Billing integrity and charge ownership matrix](BILLING_INTEGRITY_AND_CHARGE_OWNERSHIP.md)
+14. [Payment obligations and workflow gates](PAYMENT_OBLIGATIONS_AND_WORKFLOW_GATES.md)
+15. [Payment legacy gap analysis](PAYMENT_LEGACY_GAP_ANALYSIS.md)
+16. [Canonical billing architecture and migration plan](CANONICAL_BILLING_ARCHITECTURE_AND_MIGRATION.md)
+17. [Charge event and caller inventory](CHARGE_EVENT_AND_CALLER_INVENTORY.md)
+18. [Canonical charge-event API contract](CANONICAL_CHARGE_EVENT_API_CONTRACT.md)
+19. [Expanded charge-caller revalidation](EXPANDED_CHARGE_CALLER_REVALIDATION.md)
+20. [Pilot financial policy decision register](PILOT_FINANCIAL_POLICY_DECISION_REGISTER.md)
+21. [Financial implementation work packages](FINANCIAL_IMPLEMENTATION_WORK_PACKAGES.md)
+22. [Architecture diagrams](DIAGRAMS.md)
 
 ## Current authoritative records
 - Code reality: the checked-out target branch and its tests. Planned features are not implemented features.
@@ -42,7 +45,7 @@ This handbook is the durable source of truth for product intent, architecture co
 6. This handbook does not override law, clinical governance, partner contracts or repository protections.
 
 ## New contributor / AI onboarding
-Read all handbook documents; inspect current branch, open PRs, recent commits and CI; read relevant audit findings; claim one bounded task; use an isolated branch/worktree; deliver tests, evidence and handover. Never rely on chat history as the only project record.
+Read all handbook documents; inspect current branch, open PRs/issues and CI; read relevant audit findings; claim one bounded task; use an isolated branch/worktree; use synthetic/de-identified data; deliver tests, evidence and handover. Never rely on chat history as the only project record.
 
 ## Versioning
 Semantic documentation versions: MAJOR for incompatible policy/architecture change, MINOR for new approved policy/component/process, PATCH for clarification or correction. Record material decisions and change history. Handbook version is not the application release version.
