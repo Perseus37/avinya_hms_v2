@@ -9,7 +9,7 @@
 
 The current billing domain already has useful foundations: invoice-level balances, partial payments, transaction-reference deduplication when a reference is supplied, row locking in selected mutations, patient advance deposits, deposit-to-invoice adjustment receipts, and manager-authorized deposit refund vouchers.
 
-However, the current model is **invoice-centric rather than obligation/allocation-centric**. It does not yet provide the complete contract for workflow-specific payment gates, confirmed payment attempts, receipt allocation across obligations, verified payer authorization, append-only receipt reversals or a deposit transaction ledger.
+However, the current model is **invoice-centric rather than obligation/allocation-centric**. It does not yet provide the complete contract for workflow-specific payment gates, confirmed payment attempts, receipt allocation across obligations, append-only receipt reversals or a deposit transaction ledger. An InsurancePreAuth and InsuranceClaim workflow already exists; the gap is not absence of all payer authorization functionality, but the lack of a sufficiently scoped, versioned and gate-integrated authorization contract.
 
 The existing code must be treated as a migration starting point, not as proof that the proposed payment contract is implemented.
 
@@ -22,6 +22,7 @@ The existing code must be treated as a migration starting point, not as proof th
 | Billing APIs | backend/domains/billing/router.py | Invoice lifecycle, discount, receipt, deposit and refund endpoints |
 | Request/response contracts | backend/domains/billing/schemas.py | Invoice, payment, discount, deposit and refund payloads |
 | RCM invoice helpers | backend/domains/billing/rcm_services.py | Draft invoice creation, invoice total recalculation and clinical charge posting |
+| Insurance/payer models and APIs | backend/domains/insurance/models.py; backend/domains/insurance/router.py | Patient policy, plan tariffs, encounter/diagnosis-linked preauthorization, invoice-level claim and insurer settlement receipt |
 | Payment tests | tests/test_06_pharmacy_and_billing.py | Receipt idempotency with header key, overpayment guard, receipt reversal |
 | Insurance/discount/deposit tests | tests/test_09_insurance_and_auto_billing.py | Insurance method receipts, invoice discount, deposit apply/refund and reversal |
 | Charge capture tests | tests/test_50_rcm_charge_master_and_tariffs.py | Clinical event charge idempotency; not payment-gate behavior |
@@ -135,15 +136,20 @@ Gaps:
 ### 3.7 Insurance / payer
 
 Observed:
-- PaymentMethodEnum includes INSURANCE.
-- Tests record an INSURANCE payment receipt and then a separate UPI co-pay receipt.
-- Direct reversal of insurance-method receipts is blocked and routed to insurance claims workflow.
+- PaymentMethodEnum includes INSURANCE; tests record an INSURANCE receipt and a separate UPI co-pay receipt.
+- InsurancePreAuth exists and is linked to an active encounter, patient insurance policy and billable primary diagnosis. It stores requested/approved amount, status and TPA reference.
+- The preauthorization API validates patient-policy linkage, policy activity/expiry, requested amount against sum insured and billable diagnosis; an authorized billing user can update status and approved amount.
+- InsuranceClaim is linked to one unique invoice, policy and optional preauthorization. Claim submission checks the policy/patient relationship and approved preauthorization when supplied, then calculates insurer payable and patient co-pay.
+- Claim settlement creates a PaymentReceipt with INSURANCE method, increments invoice.amount_paid_paise and updates the claim's settled amount/reference in one transaction.
+- Direct reversal of an INSURANCE receipt is blocked and directed to the insurance claims workflow.
 
 Gaps:
-- An INSURANCE receipt is a financial receipt representation; it is not the same as a verified pre-service payer authorization.
-- The inspected PaymentReceipt has no authorization reference, authorized scope, expiry, remaining coverage or verification evidence.
-- Patient co-pay, payer receivable, authorized amount, adjudicated amount, denial and contractual write-off are not represented as a single explicit allocation/adjudication model in these files.
-- Do not count a payer authorization as a cash receipt or as patient responsibility settlement.
+- Preauthorization is encounter/diagnosis and amount scoped, but the inspected record does not identify covered service/component obligations, per-service conditions, a validity/expiry interval for the authorization itself, reserved/consumed amount or a gate-decision reference.
+- Preauthorization status updates are direct status/amount changes; a complete immutable authorization amendment/revocation history and verified external evidence lifecycle were not established in the inspected model/routes.
+- Claim is invoice-level (one claim per invoice) rather than obligation/allocation-level; patient and payer responsibility are stored as claim totals, not explicit responsibility allocations per charge obligation.
+- Claim settlement is represented by an INSURANCE receipt, but the inspected settlement path does not show a provider/TPA webhook reconciliation lifecycle, explicit partial-adjudication state handling or a general allocation ledger.
+- The PaymentReceipt itself has no authorization reference or distinct payer settlement/adjudication provenance fields; linkage is held on InsuranceClaim.
+- Do not count an approved preauthorization as cash received or as patient-responsibility settlement. A claim's settled amount and its receipt/allocation evidence must reconcile.
 
 ### 3.8 OPD and diagnostics workflow gates
 
@@ -163,7 +169,9 @@ Before implementation, revalidate all OPD, diagnostics, encounter, laboratory sa
 | ADVANCE_ADJUSTMENT receipt | Deposit allocation to exact obligation/invoice | Preserve reference; ensure it cannot be counted twice as both funding and settlement |
 | RefundVoucher | Refund request/settlement linked to receipt or deposit ledger movements | Preserve vouchers; add settlement/reconciliation state and original funding/allocation references |
 | Invoice discount fields | Approved discount decision or post-commit billing adjustment | Retain historical fields; new workflow references policy version and immutable decision |
-| PaymentMethodEnum.INSURANCE | Payer receivable/settlement and separate authorization evidence | Do not interpret legacy insurance receipt as preauthorization without evidence |
+| InsurancePreAuth | Verified, scoped payer authorization evidence usable by a gate only when policy permits | Preserve existing preauth IDs/status; extend scope, validity, history and gate linkage only after contract approval |
+| InsuranceClaim | Invoice-level payer claim/adjudication | Preserve claim IDs and invoice linkage; later add obligation-level responsibility/allocation linkage without treating authorization as settlement |
+| PaymentMethodEnum.INSURANCE | Confirmed insurer settlement receipt | Preserve receipt and claim references; reconcile insurer receipt to claim settlement and exact obligations |
 | Invoice status | Invoice document lifecycle | Do not reuse as workflow-gate decision or payment-attempt status |
 
 ## 5. Priority gap register
@@ -174,7 +182,7 @@ Before implementation, revalidate all OPD, diagnostics, encounter, laboratory sa
 | PAY-002 | P1 | Payment idempotency is optional and reference semantics are overloaded | Mandatory idempotency identity per command; provider event dedupe; concurrency/retry tests |
 | PAY-003 | P1 | No exact obligation/allocation model across service components | Source-event obligation linkage and allocation invariants, including split receipts |
 | PAY-004 | P1 | No workflow-specific configurable payment gate identified | Published policy, immutable gate decisions and OPD/lab action integration tests |
-| PAY-005 | P1 | Payer authorization and insurance receipt are not distinct in inspected model | Verified authorization entity, scope/expiry/amount and separate patient/payer balances |
+| PAY-005 | P1 | Existing InsurancePreAuth/InsuranceClaim workflow is not yet integrated with obligation-level gates and payer allocations | Preserve current preauth/claim workflow; add service/obligation scope, validity/history, gate linkage and reconciled patient/payer responsibility |
 | PAY-006 | P1 | Deposit balance lacks append-only movement ledger | Funding/application/reversal/refund ledger and concurrency/idempotency tests |
 | PAY-007 | P1 | Deposit application is same-patient scoped, not explicitly encounter/service scoped | Approved cross-encounter policy and exact obligation allocation checks |
 | PAY-008 | P1 | Invoice discount can mutate after finalization | Versioned discount decision and post-commit adjustment workflow |
