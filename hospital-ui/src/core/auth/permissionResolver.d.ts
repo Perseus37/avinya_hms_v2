@@ -3,6 +3,7 @@ export interface PermissionUserInput {
   permissions?: Array<string | { code?: string }>;
   roles?: Array<{
     code?: string;
+    /** Nested role permissions are ignored for authorization; included only for raw API shape compatibility. */
     permissions?: Array<string | { code?: string }>;
   }>;
 }

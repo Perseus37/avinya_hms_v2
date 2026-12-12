@@ -1,12 +1,13 @@
 /**
  * Authoritative backend-aligned permission resolver.
  *
- * Security rule:
- * - Frontend code NEVER grants or infers permissions from role names (`role.code`),
- *   even if those role names match default system seeds.
- * - Effective privileges come strictly from backend-supplied `permissions[]`
- *   (or `user.is_superuser === true` for wildcard bypass).
- * - Missing (`DEP-01`) or malformed permission payloads fail closed cleanly.
+ * Security invariants:
+ * - Frontend code NEVER infers permissions from role names (`role.code`).
+ * - Nested `role.permissions[]` are completely ignored to prevent permission
+ *   inflation or revocation bypass.
+ * - Non-superuser permissions come strictly from top-level `user.permissions[]`.
+ * - Wildcard permission `"*"` is granted ONLY when `user.is_superuser === true`.
+ * - Missing (`DEP-01`), malformed, or empty permission sets fail closed.
  */
 
 export const SEEDED_BACKEND_ROLES = Object.freeze([
@@ -22,7 +23,8 @@ function isPlainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-function addValidPermissionCodes(target, entries) {
+function parseTopLevelPermissions(entries) {
+  const effective = new Set();
   for (const entry of entries) {
     let rawCode = null;
     if (typeof entry === "string") {
@@ -30,17 +32,18 @@ function addValidPermissionCodes(target, entries) {
     } else if (isPlainObject(entry) && typeof entry.code === "string") {
       rawCode = entry.code;
     } else {
-      return false;
+      return null;
     }
     const normalized = rawCode.trim();
-    // Never accept wildcard "*" from permission arrays; wildcard is superuser-only.
-    if (!normalized || normalized === "*") {
-      if (normalized === "*") return false;
-      continue;
+    // Wildcard "*" is forbidden in non-superuser arrays.
+    if (normalized === "*") {
+      return null;
     }
-    target.add(normalized);
+    if (normalized) {
+      effective.add(normalized);
+    }
   }
-  return true;
+  return effective;
 }
 
 function evaluateAuthorization(user) {
@@ -52,40 +55,17 @@ function evaluateAuthorization(user) {
     return { authoritative: true, permissions: new Set(["*"]) };
   }
 
-  const effective = new Set();
-  let hasTopLevelPerms = false;
-  let hasRolePerms = false;
-
-  if (user.permissions !== undefined) {
-    if (!Array.isArray(user.permissions) || !addValidPermissionCodes(effective, user.permissions)) {
-      return { authoritative: false, permissions: new Set() };
-    }
-    hasTopLevelPerms = true;
-  }
-
-  if (user.roles !== undefined) {
-    if (!Array.isArray(user.roles)) {
-      return { authoritative: false, permissions: new Set() };
-    }
-    for (const role of user.roles) {
-      if (!isPlainObject(role)) {
-        return { authoritative: false, permissions: new Set() };
-      }
-      if (role.permissions !== undefined) {
-        if (!Array.isArray(role.permissions) || !addValidPermissionCodes(effective, role.permissions)) {
-          return { authoritative: false, permissions: new Set() };
-        }
-        hasRolePerms = true;
-      }
-    }
-  }
-
-  const authoritative = hasTopLevelPerms || hasRolePerms;
-  if (!authoritative) {
+  // Strictly require top-level `user.permissions[]`; ignore nested `role.permissions[]`.
+  if (!Array.isArray(user.permissions)) {
     return { authoritative: false, permissions: new Set() };
   }
 
-  return { authoritative: true, permissions: effective };
+  const parsed = parseTopLevelPermissions(user.permissions);
+  if (parsed === null) {
+    return { authoritative: false, permissions: new Set() };
+  }
+
+  return { authoritative: true, permissions: parsed };
 }
 
 /**
@@ -109,8 +89,8 @@ export function resolveSeededRoleKey(user) {
 
 /**
  * Returns true only when backend response includes explicit authorization truth:
- * verified `is_superuser === true` OR well-formed `permissions[]` on user/roles.
- * Returns false when `/api/auth/me` omits permissions (`DEP-01`) or sends malformed data.
+ * verified `user.is_superuser === true` OR well-formed top-level `user.permissions[]`.
+ * Nested `role.permissions[]` is never accepted as authoritative.
  */
 export function hasAuthoritativePermissions(user) {
   return evaluateAuthorization(user).authoritative;
@@ -127,6 +107,7 @@ export function hasAnyPermission(user, requiredCodes) {
   const { authoritative, permissions } = evaluateAuthorization(user);
   if (!authoritative) return false;
   if (permissions.has("*")) return true;
+  if (permissions.size === 0) return false;
   return requiredCodes.some(
     (code) => typeof code === "string" && code.trim() !== "" && code.trim() !== "*" && permissions.has(code.trim())
   );
