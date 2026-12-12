@@ -44,11 +44,20 @@ The following are verified against the current `main` branch and are baseline fa
 
 Provide least-privilege system role templates and purpose-specific directory access, while allowing authorized hospital administrators to configure local roles.
 
+### Current-source baseline for DEP-02
+
+- The canonical `GRANULAR_PERMISSIONS` catalog already contains `nursing:read`, `nursing:write`, `billing:pay`, `insurance:read` and `insurance:write`. The observed gap is that the seeded `ROLE_NURSE` does not receive the nursing permissions and `ROLE_BILLING` does not receive `billing:pay` or the insurance permissions. Do not add duplicate permission codes before completing a full route-to-catalog reconciliation.
+- `RequirePermission` checks exact permission codes and succeeds when the user holds at least one supplied code (OR semantics). Superusers bypass this permission check. New route guards must not rely on frontend role names or implicit aliases.
+- The existing `GET /api/admin/departments` endpoint (also exposed under `/v1/api/admin/departments`) requires `mdm:read` OR `iam:read`. It is an administrative directory surface, not a least-privilege OPD scheduling contract. The inspected OPD router has no doctor-directory list endpoint; doctor provisioning exists under the IAM router.
+- In the inspected identity models, `DoctorProfile` is linked to `User` and `Department`, while `UserRole` carries an optional `department_id`; neither model has a `branch_id`. Before promising branch-filtered doctor/dept results, implementation must identify the canonical branch-affiliation source used elsewhere in the repository. If none exists for these records, stop and propose the minimum data-model contract rather than silently returning tenant-wide results.
+- When a tenant already has users, the current seed path ensures permission definitions exist, makes two narrow additions (`config:write` to `ROLE_ADMIN` and `finance:read` to `ROLE_BILLING`), then returns without creating/updating role templates. Any new role grants for existing tenants therefore need an explicit, reviewed migration/upgrade strategy that preserves local role customizations; do not broaden the seed's automatic permission grants.
+
+
 ### Contract requirements
 
 - Review the permission catalog against every protected endpoint and frontend capability.
 - Reconcile endpoint references to permissions that are absent from the canonical catalog. Prefer a consistent canonical permission such as `adt:read` over introducing redundant aliases such as `encounters:read` and `admissions:read`, unless domain boundaries justify them.
-- Provide sensible default templates for Hospital Administrator, Doctor, Reception/Front Desk, Nurse, Lab Technician, Pharmacist, Billing/Cashier, Insurance/TPA Coordinator, ADT Officer and Auditor.
+- Define sensible starter templates for the pilot roles (Hospital Administrator, Doctor, Reception/Front Desk, Nurse, Lab Technician, Pharmacist, Billing/Cashier and Auditor; add Insurance/TPA Coordinator or ADT Officer only if included in the pilot operating model). Templates are configurable starting points, not a requirement to create every possible role in P0.
 - Templates are defaults, not immutable workflow definitions. Seed/upgrades must not silently overwrite hospital-customized role assignments.
 - Do not grant broad IAM or MDM permissions merely to enable ordinary operational lookup.
 
