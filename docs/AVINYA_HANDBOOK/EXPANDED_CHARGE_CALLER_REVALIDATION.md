@@ -247,3 +247,41 @@ Required acceptance tests: same key + same payload replays; same key + changed a
 - The inspected schema migrations add GST breakdown and financial provenance structures; they do not by themselves prove application-level transaction/idempotency guarantees.
 
 **Scope:** These are test and migration inspections, not a test execution. No tests were run and no application code or schema changed.
+
+
+### 8.12 Cashier settlement handler and UI-to-server authority recheck
+
+Source baseline: `main` at `41614d24f31f3b7ece9623c910ee0155b3312ee8`. Files fetched directly from that ref:
+- `hospital-ui/src/workspaces/billing/CashierCounterWorkspace.tsx` (1,080 lines).
+- `hospital-ui/src/api/uiApi.ts` (133 lines).
+
+Confirmed behavior in `handleConfirmPayment`:
+- It checks the locally calculated tender total against the locally calculated bill total.
+- It generates an invoice number in the browser using a random number.
+- It populates patient identity from the local summary, with hard-coded fallback patient name and MRN values.
+- It creates local `lastSettledInvoice` state and opens the print/receipt modal.
+- No patient invoice, pricing quote, discount approval, payment attempt, confirmed receipt or settlement API call occurs in this handler.
+- The receipt print handlers render the locally created object, including a “PAID IN FULL” status; this is not evidence of server-side settlement.
+
+The paired `uiApi.ts` exposes cashier shift status/open/close calls only. It has no patient invoice, quote, discount, payment, receipt or settlement method. This confirms the earlier UI integration finding and adds a concrete data-integrity/privacy concern: fallback patient identity and generated invoice number can create a plausible-looking local receipt detached from an authoritative patient/financial record. Treat the workspace as a prototype until its pilot status is confirmed; do not use it for real patient settlement. If included in pilot scope, server response IDs and persisted payment/receipt status must be the only source for invoice numbering and settlement display. Remove hard-coded patient fallbacks and local “paid” authority.
+
+The component also labels the generated document a statutory GST tax invoice and includes a fixed GST exemption statement. No tax/legal conclusion is made by this audit; these claims must be reviewed by the qualified tax/legal approver and replaced by server-provided, approved tax classification and invoice text. The UI's local concession approver string is likewise not proof of a persisted approval decision.
+
+### 8.13 NHCX callback transaction boundary and partner trust
+
+Direct inspection of `backend/domains/abdm/router.py` and `backend/domains/abdm/services.py::process_nhcx_adjudication_callback` confirms:
+- The route is mounted by `backend/main.py` and uses application-level `RequirePermission("billing:write", "insurance:write", "integrations:write")` authorization.
+- The service locks the NHCX exchange log, claim and invoice; on SETTLED it creates a PaymentReceipt, updates invoice aggregate/status and claim settlement fields.
+- The service calls `session.commit()` internally. This is an additional transaction-boundary exception beyond the previously recorded RCM helper internal commit. It prevents an outer orchestration layer from owning the full callback transaction and must be addressed or explicitly accepted in the canonical transaction contract.
+- Exact replay of an already-settled claim checks amount and UTR and avoids a second receipt; conflicting amount/UTR returns conflict.
+- The inspected route/service do not themselves verify an NHCX partner signature/HMAC or mTLS identity. The permission dependency authenticates/authorizes an application user; it does not, by itself, prove an external gateway callback identity. Confirm the deployment/API-gateway trust model before external partner exposure.
+
+Required evidence: identify the actual callback caller, ingress route, gateway identity validation, signature/mTLS verification and replay protection; test duplicate/concurrent callbacks and rollback behavior. Do not expose this route to external partners solely on the basis of application permission checks.
+
+### 8.14 Updated audit disposition
+
+These focused checks strengthen two work-package requirements:
+- WP-00 must include frontend settlement authority, fake/local receipt generation, fallback patient identity, tax wording and all service-level commits—not only ORM model writes.
+- WP-02/WP-05 must include NHCX callback transaction ownership and partner-event trust/idempotency as explicit contracts.
+
+This remains a bounded direct-file review at the recorded baseline. No whole-repository local clone/search, dynamic call-graph proof, test execution or deployment configuration verification was performed in this pass. No application source, schema or runtime behavior was changed.
