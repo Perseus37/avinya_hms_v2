@@ -29,7 +29,8 @@ logger = logging.getLogger("avinya.seed")
 GRANULAR_PERMISSIONS = [
     # Patients & MPI
     ("patients:read", "View patient profiles and charted allergies", "Patients"),
-    ("patients:write", "Register patients and chart allergies", "Patients"),
+    ("patients:write", "Update patient demographics and chart allergies", "Patients"),
+    ("patients:register", "Register new patients without editing existing charts", "Patients"),
     ("patients:delete", "Deactivate patient records or allergies", "Patients"),
     # Clinical MDM
     ("mdm:read", "View clinical dictionaries and taxonomies", "ClinicalMDM"),
@@ -236,7 +237,7 @@ def seed_universal_hospital_data(
         _ensure_role_permissions(
             db, perm_map, "ROLE_RECEPTION", "Reception",
             "Patient registration, lookup, and OPD scheduling",
-            ["patients:read", "patients:write", "opd:read", "opd:write"],
+            ["patients:read", "patients:register", "opd:read", "opd:write"],
         )
         _ensure_role_permissions(
             db, perm_map, "ROLE_LAB_TECH", "Laboratory Technician",
@@ -325,7 +326,7 @@ def seed_universal_hospital_data(
         perm_map["nursing:read"], perm_map["nursing:write"],
     ])
     role_reception.permissions.extend([
-        perm_map["patients:read"], perm_map["patients:write"],
+        perm_map["patients:read"], perm_map["patients:register"],
         perm_map["opd:read"], perm_map["opd:write"],
     ])
     role_lab_tech.permissions.extend([
