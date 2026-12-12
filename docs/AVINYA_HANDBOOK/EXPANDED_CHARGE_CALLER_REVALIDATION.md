@@ -1,6 +1,6 @@
 # Expanded Charge-Caller Revalidation
 
-**Document version:** 0.1.0  
+**Document version:** 0.2.0  
 **Review date:** 2026-12-12  
 **Status:** Focused repository revalidation; not an exhaustive dynamic call-graph proof.  
 **Implementation baseline:** `main` at `41614d24f31f3b7ece9623c910ee0155b3312ee8`.  
@@ -129,3 +129,59 @@ Priority labels are proposed triage. Final severity and pilot exposure require c
 7. Do not implement schema or application changes until the owner and pilot hospital approve the unresolved workflow/accounting decisions.
 
 **No application code, migrations, runtime configuration or production behavior changed during this review.**
+
+
+## 8. Additional payment-writer and cashier-UI revalidation
+
+This addendum is based on direct inspection of the recorded implementation baseline `41614d24f31f3b7ece9623c910ee0155b3312ee8`. It extends, but does not replace, the earlier payment legacy gap analysis.
+
+### 8.1 Patient receipt writers
+
+| Source path | Observed behavior | Canonical migration requirement |
+|---|---|---|
+| `backend/domains/billing/router.py::record_payment` (`POST /invoices/{invoice_id}/payments`) | Locks the invoice, validates amount/status/overpayment and creates a `PaymentReceipt`; invoice paid amount/status are updated. The effective reference may come from `transaction_reference` or `Idempotency-Key`, with the payload reference taking precedence. | Preserve API compatibility during migration, but persist a distinct request-idempotency record and stable provider/transaction identity. Define exact replay and conflicting-payload behavior. |
+| `backend/domains/insurance/router.py::settle_insurance_claim` (`PATCH /claims/{claim_id}/settle`) | Separately locks claim and invoice, creates an INSURANCE `PaymentReceipt`, updates invoice aggregate/status and marks the claim SETTLED. It rejects an already-settled claim, but this is a separate posting implementation from Billing's receipt endpoint. | Route insurer settlement through the same Billing receipt/allocation command; retain claim adjudication and payer evidence as separate source records. |
+| `backend/domains/abdm/services.py::process_nhcx_adjudication_callback` (`POST /api/nhcx/claims/adjudication-callback`) | APPROVED/PARTIAL are treated as adjudication only. SETTLED is the financial event: it creates an INSURANCE `PaymentReceipt`, updates invoice balance/status and marks the claim SETTLED. It locks the NHCX log, claim and invoice. An already-settled claim accepts an exact amount/UTR replay without creating another receipt and rejects a conflicting replay. | Treat NHCX settlement as an external payer-settlement source event and post through the same Billing command as manual/ordinary insurance settlement. Preserve transaction ID, UTR, adjudication evidence and replay semantics. Do not treat approval/adjudication as cash. |
+
+The model-level unique constraint on `(invoice_id, transaction_reference)` is useful but does not alone provide complete request idempotency. In PostgreSQL, multiple NULL values are permitted by an ordinary unique constraint, and provider event identity, payload fingerprint, replay response and conflicting reuse still need explicit contracts.
+
+### 8.2 Control-plane subscription payment is not patient payment
+
+`backend/control_plane/api/routers/saas_billing.py::stripe_subscription_webhook` handles Stripe subscription events against the control-plane database and updates tenant licensing/suspension state. This is Avinya platform subscription billing, not a patient payment integration and not a writer to the tenant patient Invoice/PaymentReceipt ledger.
+
+No patient payment-provider webhook was identified in the inspected integration router, worker entrypoint or control-plane Stripe webhook. This is a bounded negative finding only; external deployment configuration, unregistered modules, provider SDK use elsewhere and dynamic registrations remain to be checked.
+
+### 8.3 Cashier workspace is not a server-authoritative patient settlement
+
+`hospital-ui/src/workspaces/billing/CashierCounterWorkspace.tsx` contains local sample bill items/rates, local charge entry, client-side concession and GST calculations, local tender/split-tender totals, a generated invoice number and a local paid/receipt/print state. The inspected handlers do not call a patient invoice, pricing quote, discount approval or patient payment API to persist that settlement.
+
+The associated `hospital-ui/src/api/uiApi.ts` methods inspected here cover cashier shift status/open/close only. The component's local “paid” result must not be interpreted as a persisted patient receipt. If this workspace is in pilot scope, it requires a server-backed workflow using authoritative quotes, invoices, approved discounts, payment confirmation and receipt retrieval. Confirm whether this prototype is active before assigning implementation effort.
+
+### 8.4 Direct manual invoice-line API
+
+`backend/domains/billing/router.py::add_line_item` is an additional direct patient invoice-line writer. It requires an active ServiceCatalog item and resolves a server-side service price, then writes an invoice line and updates invoice totals. It is restricted to DRAFT invoices, which limits post-finalization mutation, but it does not create a canonical source-component event or request-idempotency record. The paired remove-line route deletes a DRAFT line and recalculates totals.
+
+Treat this as a legacy/manual charge-entry path to migrate or explicitly classify as an authorized manual-charge command. It must not remain an untracked bypass around source identity, quote/snapshot linkage and idempotency.
+
+### 8.5 Revised payment-writer inventory
+
+The patient-side receipt writers observed in this focused review are:
+1. Billing receipt API for ordinary/manual receipt entry.
+2. Insurance claim settlement route.
+3. NHCX SETTLED adjudication callback.
+
+The separate Stripe SaaS subscription webhook is outside the patient ledger. Finance AP, procurement supplier payments and supplier credits remain separate authorities and must not be routed through patient Billing.
+
+The patient-side charge/line writers additionally include the direct Billing manual line API, RCM charge capture, OPD/IPD/diagnostic/surgery/blood-bank direct writers, pharmacy prescription dispense and procurement patient ward-indent issue. The inventory remains provisional until every source file and dynamic call site is checked.
+
+### 8.6 Additional required work
+
+1. Trace all call sites and UI consumers of the three patient receipt writers, including NHCX callback delivery/retry and insurance settlement operations.
+2. Inspect all remaining backend source files for direct `InvoiceLineItem`, `PaymentReceipt`, `PatientDeposit`, `RefundVoucher`, `InsuranceClaim` and `ChargeCaptureEvent` writes; do not rely on path names or symbol search alone.
+3. Inspect the complete worker task registry, scheduled task handlers, startup imports and route mounts for indirect financial side effects.
+4. Inspect all payment-related SDK imports, environment settings, deployment manifests and integration configuration to determine whether a patient payment provider exists outside the inspected paths.
+5. Confirm whether the cashier prototype is active or out of pilot scope; if active, include its end-to-end server-backed integration in the pilot acceptance plan.
+6. Add PostgreSQL tests for identical and conflicting NHCX/insurer settlement replays, duplicate event delivery, null/missing transaction references, concurrent settlements and invoice aggregate reconciliation.
+7. Keep application implementation and migrations blocked on owner/hospital approval of the financial policy register and canonical Billing command.
+
+**Scope note:** This addendum is a focused source inspection of named paths at the recorded baseline, not proof of an exhaustive dynamic call graph. No application code, schema, migration or runtime behavior changed.
