@@ -1,9 +1,9 @@
 # Financial Implementation Work Packages
 
-**Document version:** 0.1.0  
-**Status:** Proposed planning baseline — not implementation approval  
+**Document version:** 0.2.0  
+**Status:** Proposed planning baseline — not implementation approval; audit requirements updated after focused source revalidation  
 **Date:** 2026-12-12  
-**Related handbook:** 1.16.0  
+**Related handbook:** 1.18.0  
 **Scope:** Patient pricing, charges, billing, payments, payer settlement and workflow gates for the first controlled pilot.
 
 ## 1. Purpose
@@ -40,18 +40,20 @@ Parallel work is permitted only after interfaces and ownership contracts are app
 **Consulted:** QA, security reviewer, product owner
 
 **Work**
-- Run an exhaustive local whole-repository search on the exact implementation baseline for every create/update/delete of InvoiceLineItem, PaymentReceipt, PatientDeposit, RefundVoucher, InsuranceClaim and ChargeCaptureEvent, including aliases, helper abstractions, raw SQL, callbacks, scheduled tasks, event handlers and indirect imports.
+- Run an exhaustive local whole-repository search on the exact implementation baseline for every create/update/delete of InvoiceLineItem, PaymentReceipt, PatientDeposit, RefundVoucher, InsuranceClaim and ChargeCaptureEvent, including aliases, helper abstractions, raw SQL, callbacks, scheduled tasks, event handlers and indirect imports. Also inventory service-level commits/rollbacks and all UI-generated invoice/receipt/settlement state.
 - Trace every direct writer to route/UI/worker/provider entry point; identify unregistered routes and dynamic task registration.
 - Reconcile patient-facing writers separately from Finance AP, Procurement supplier payments and control-plane SaaS billing.
 - Verify provider SDK/configuration, secret names, webhook routes, gateway signatures, mTLS/API gateway assumptions and deployment routing without exposing secret values.
-- Confirm cashier prototype pilot status and map every active cashier UI action to server APIs.
+- Confirm cashier prototype pilot status and map every active cashier UI action to server APIs. The current CashierCounterWorkspace handler generates a local invoice number and local paid/receipt state, has fallback patient identity, and its uiApi exposes shift APIs only; it is not safe as a live settlement path until replaced by server-authoritative APIs.
+- Trace all service-level transaction commits, including the NHCX adjudication callback service's internal commit, and establish whether partner callback authentication is performed by a verified gateway/mTLS/signature layer.
 - Re-run the audit on the exact commit selected for implementation; preserve the baseline SHA and search evidence.
 
 **Exit criteria**
 - Every financial writer has an owner, source identity, transaction boundary, permission boundary, idempotency behavior and migration disposition.
 - Every financial reader/report is classified as read-only or identified as a hidden writer.
 - Patient payment-provider status is either verified with evidence or explicitly recorded as absent/not in pilot scope.
-- NHCX partner callback authentication contract is documented and independently reviewed.
+- NHCX partner callback authentication contract is documented and independently reviewed; application user permissions alone are not accepted as proof of partner identity.
+- All local invoice/receipt generation and tax/concession display claims in cashier UI are removed or backed by server-persisted, approved records.
 - No unresolved unexplained financial writer remains. Any accepted exception has an owner and risk disposition.
 
 ### WP-01 — Pilot financial policy decisions
