@@ -1,3 +1,9 @@
+## 1.18.0 — 2026-12-12
+- Revalidate cashier settlement handler and UI API: confirm local-only invoice/receipt generation, hard-coded fallback patient identity, and absence of patient settlement API methods.
+- Record the cashier tax-invoice wording and fixed tax statement as requiring qualified tax/legal review and server-authoritative tax snapshots.
+- Identify NHCX adjudication service's internal session commit as an additional transaction-ownership exception.
+- Clarify that application user permission does not establish NHCX partner callback authentication; require deployment trust-boundary evidence.
+
 # Handbook Changelog
 
 ## 1.17.0 — 2026-12-12
