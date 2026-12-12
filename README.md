@@ -40,6 +40,10 @@ business services. Control-plane routes and services are imported from their
 canonical `backend.control_plane.api.routers` and
 `backend.control_plane.services` packages.
 
+## Project governance and AI handover
+
+- **[Avinya HMS Project Handbook](docs/AVINYA_HANDBOOK/README.md)** — start here for the product charter, approved architecture, decision register, engineering rules, AI-agent instructions, execution plan, release gates and version-controlled Mermaid diagrams. Contributors and AI agents must read it before taking work.
+
 ## Knowledge transfer and operations
 
 - **[Complete Enterprise Guide & System Manuals](docs/complete_guide/README.md)** — the definitive, end-to-end documentation suite explaining the entire platform conceptually and operationally without needing to read code, complete with error troubleshooting runbooks and clinical safety guides.
