@@ -1,5 +1,11 @@
 # Handbook Changelog
 
+## 1.17.0 — 2026-12-12
+- Add proposed financial implementation work packages WP-00–WP-09 with dependencies, accountable owners, approval boundaries, acceptance criteria and implementation-readiness gates.
+- Explicitly keep application work blocked pending audit closure, relevant FIN policy approvals, ADR-011/contract approval and migration review.
+- Index the new work-package plan in the handbook start page.
+
+
 ## 1.16.0 — 2026-12-12
 - Map existing regression-test evidence for ordinary payments, NHCX settlement callbacks, insurer settlement, deposits, ward-indent returns and RCM charge idempotency.
 - Record the ordinary Billing receipt replay weakness: same reference with changed amount/method is not payload-conflict checked; payload transaction reference overrides the header idempotency key.
