@@ -1,6 +1,6 @@
 # Avinya HMS — Project Handbook
 
-**Handbook version:** 1.19.0 | **Status:** Proposed baseline, pending review and merge | **First release:** Controlled pilot at one small hospital
+**Handbook version:** 1.20.0 | **Status:** Proposed baseline, pending review and merge | **First release:** Controlled pilot at one small hospital
 
 This handbook is the durable source of truth for product intent, architecture constraints, engineering rules, delivery status and handover. Read it before making changes.
 
@@ -14,19 +14,20 @@ This handbook is the durable source of truth for product intent, architecture co
 7. [Hospital workflow architecture and UX specification](WORKFLOW_ARCHITECTURE_AND_UX_SPEC.md)
 8. [Universal field validation standard](FIELD_VALIDATION_STANDARD.md)
 9. [Cross-cutting engineering and workflow standards](CROSS_CUTTING_ENGINEERING_AND_WORKFLOW_STANDARDS.md)
-10. [Pricing, tariffs and concessions](PRICING_AND_TARIFFS.md)
-11. [Pricing data model and API contracts](PRICING_DATA_MODEL_AND_API.md)
-12. [Legacy pricing migration map](PRICING_LEGACY_MIGRATION_MAP.md)
-13. [Billing integrity and charge ownership matrix](BILLING_INTEGRITY_AND_CHARGE_OWNERSHIP.md)
-14. [Payment obligations and workflow gates](PAYMENT_OBLIGATIONS_AND_WORKFLOW_GATES.md)
-15. [Payment legacy gap analysis](PAYMENT_LEGACY_GAP_ANALYSIS.md)
-16. [Canonical billing architecture and migration plan](CANONICAL_BILLING_ARCHITECTURE_AND_MIGRATION.md)
-17. [Charge event and caller inventory](CHARGE_EVENT_AND_CALLER_INVENTORY.md)
-18. [Canonical charge-event API contract](CANONICAL_CHARGE_EVENT_API_CONTRACT.md)
-19. [Expanded charge-caller revalidation](EXPANDED_CHARGE_CALLER_REVALIDATION.md)
-20. [Pilot financial policy decision register](PILOT_FINANCIAL_POLICY_DECISION_REGISTER.md)
-21. [Financial implementation work packages](FINANCIAL_IMPLEMENTATION_WORK_PACKAGES.md)
-22. [Architecture diagrams](DIAGRAMS.md)
+10. [Antigravity frontend workflow audit assignment](ANTIGRAVITY_FRONTEND_WORKFLOW_AUDIT_ASSIGNMENT.md)
+11. [Pricing, tariffs and concessions](PRICING_AND_TARIFFS.md)
+12. [Pricing data model and API contracts](PRICING_DATA_MODEL_AND_API.md)
+13. [Legacy pricing migration map](PRICING_LEGACY_MIGRATION_MAP.md)
+14. [Billing integrity and charge ownership matrix](BILLING_INTEGRITY_AND_CHARGE_OWNERSHIP.md)
+15. [Payment obligations and workflow gates](PAYMENT_OBLIGATIONS_AND_WORKFLOW_GATES.md)
+16. [Payment legacy gap analysis](PAYMENT_LEGACY_GAP_ANALYSIS.md)
+17. [Canonical billing architecture and migration plan](CANONICAL_BILLING_ARCHITECTURE_AND_MIGRATION.md)
+18. [Charge event and caller inventory](CHARGE_EVENT_AND_CALLER_INVENTORY.md)
+19. [Canonical charge-event API contract](CANONICAL_CHARGE_EVENT_API_CONTRACT.md)
+20. [Expanded charge-caller revalidation](EXPANDED_CHARGE_CALLER_REVALIDATION.md)
+21. [Pilot financial policy decision register](PILOT_FINANCIAL_POLICY_DECISION_REGISTER.md)
+22. [Financial implementation work packages](FINANCIAL_IMPLEMENTATION_WORK_PACKAGES.md)
+23. [Architecture diagrams](DIAGRAMS.md)
 
 ## Current authoritative records
 - Code reality: the checked-out target branch and its tests. Planned features are not implemented features.
