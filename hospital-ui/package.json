@@ -7,6 +7,8 @@
     "dev": "vite --host 0.0.0.0 --port 5174",
     "build": "tsc && vite build",
     "test": "node --test tests/*.test.js",
+    "test:components": "vitest run",
+    "test:all": "npm test && npm run test:components",
     "preview": "vite preview --host 0.0.0.0 --port 4174",
     "lint": "tsc --noEmit"
   },
@@ -19,11 +21,14 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",
+    "@testing-library/react": "^16.3.3",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
+    "jsdom": "^29.1.1",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.6.3",
-    "vite": "^6.0.1"
+    "vite": "^6.0.1",
+    "vitest": "^5.1.2"
   }
 }
