@@ -2,7 +2,7 @@ import jwt
 import pytest
 from pydantic import ValidationError
 from backend.core.config import settings
-from backend.domains.identity.schemas import UserCreate
+from backend.domains.identity.schemas import AuthMeResponse, UserCreate
 
 
 def test_01_login_mints_tenant_scoped_jwt(client, multi_tenant_env):
@@ -473,3 +473,285 @@ def test_12_department_crud_lifecycle(client, superuser_headers):
 
     del_res = client.delete(f"/v1/api/auth/departments/{dept_id}", headers=superuser_headers)
     assert del_res.status_code == 200
+
+
+def test_13_auth_me_returns_exact_seeded_role_permissions_and_excludes_break_glass(
+    client, superuser_headers, doctor_headers, billing_headers
+):
+    """DEP-01: /api/auth/me exposes sorted DB-derived top-level permissions matching seeded roles."""
+    doctor_me = client.get("/v1/api/auth/me", headers=doctor_headers)
+    assert doctor_me.status_code == 200
+    doctor_body = doctor_me.json()
+    assert doctor_body["is_superuser"] is False
+    assert doctor_body["permissions"] == sorted([
+        "patients:read", "patients:write",
+        "mdm:read", "opd:read", "opd:write",
+        "adt:read", "adt:write", "adt:discharge",
+        "wards:read", "diagnostics:read", "diagnostics:write",
+        "pharmacy:read", "pharmacy:write",
+        "break_glass:request",
+    ])
+    assert "*" not in doctor_body["permissions"]
+    assert all("permissions" not in role for role in doctor_body["roles"])
+
+    billing_me = client.get("/v1/api/auth/me", headers=billing_headers)
+    assert billing_me.status_code == 200
+    assert billing_me.json()["permissions"] == sorted([
+        "patients:read", "billing:read", "billing:write",
+        "procurement:approve", "finance:read",
+    ])
+
+    roles_res = client.get("/v1/api/auth/roles", headers=superuser_headers)
+    assert roles_res.status_code == 200
+    admin_role = next(r for r in roles_res.json()["items"] if r["code"] == "ROLE_ADMIN")
+    all_perms = client.get("/v1/api/auth/permissions", headers=superuser_headers).json()
+
+    create_non_super_admin = client.post(
+        "/v1/api/auth/users/doctor",
+        headers=superuser_headers,
+        json={
+            "login_id": "NONSUPERADMIN01",
+            "email": "nonsuperadmin@default.com",
+            "password": "StaffPass123!",
+            "full_name": "Non-Superuser Admin",
+            "gender": "OTHER",
+            "role_ids": [admin_role["id"]],
+        },
+    )
+    assert create_non_super_admin.status_code == 201
+
+    login_res = client.post(
+        "/v1/api/auth/login",
+        headers={"X-Hospital-Subdomain": "default"},
+        json={"email": "nonsuperadmin@default.com", "password": "StaffPass123!"},
+    )
+    assert login_res.status_code == 200
+    token = login_res.json()["access_token"]
+
+    non_super_admin_me = client.get(
+        "/v1/api/auth/me",
+        headers={"Authorization": f"Bearer {token}", "X-Hospital-Subdomain": "default"},
+    )
+    assert non_super_admin_me.status_code == 200
+    me_body = non_super_admin_me.json()
+    assert me_body["is_superuser"] is False
+    expected_admin_perms = sorted(
+        p["code"] for p in all_perms if p["code"] != "break_glass:request"
+    )
+    assert me_body["permissions"] == expected_admin_perms
+    assert "break_glass:request" not in me_body["permissions"]
+    assert "*" not in me_body["permissions"]
+
+
+def test_14_auth_me_deduplicates_multi_role_union_and_reflects_grants_and_revocations(
+    client, superuser_headers
+):
+    """DEP-01: /api/auth/me returns deduplicated union across roles and reflects live grant/revocation."""
+    all_perms = client.get("/v1/api/auth/permissions", headers=superuser_headers).json()
+    perm_by_code = {p["code"]: p["id"] for p in all_perms}
+
+    role_a = client.post(
+        "/v1/api/auth/roles",
+        headers=superuser_headers,
+        json={"name": "Custom Clinic Intake", "description": "Overlap role A"},
+    )
+    role_b = client.post(
+        "/v1/api/auth/roles",
+        headers=superuser_headers,
+        json={"name": "Custom Billing Desk", "description": "Overlap role B"},
+    )
+    assert role_a.status_code == 201
+    assert role_b.status_code == 201
+    role_a_id = role_a.json()["id"]
+    role_b_id = role_b.json()["id"]
+
+    assert client.post(
+        f"/v1/api/auth/roles/{role_a_id}/permissions",
+        headers=superuser_headers,
+        json=[perm_by_code["patients:read"], perm_by_code["opd:read"]],
+    ).status_code == 200
+    assert client.post(
+        f"/v1/api/auth/roles/{role_b_id}/permissions",
+        headers=superuser_headers,
+        json=[perm_by_code["patients:read"], perm_by_code["billing:read"]],
+    ).status_code == 200
+
+    assert client.post(
+        "/v1/api/auth/users/doctor",
+        headers=superuser_headers,
+        json={
+            "login_id": "MULTIROLES01",
+            "email": "multirole@default.com",
+            "password": "StaffPass123!",
+            "full_name": "Multi Role Staff",
+            "gender": "FEMALE",
+            "role_ids": [role_a_id, role_b_id],
+        },
+    ).status_code == 201
+
+    token = client.post(
+        "/v1/api/auth/login",
+        headers={"X-Hospital-Subdomain": "default"},
+        json={"email": "multirole@default.com", "password": "StaffPass123!"},
+    ).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}", "X-Hospital-Subdomain": "default"}
+
+    initial_me = client.get("/v1/api/auth/me", headers=headers)
+    assert initial_me.status_code == 200
+    assert initial_me.json()["permissions"] == [
+        "billing:read",
+        "opd:read",
+        "patients:read",
+    ]
+
+    # Grant an additional permission and verify immediate reflection on next /me request.
+    assert client.post(
+        f"/v1/api/auth/roles/{role_a_id}/permissions",
+        headers=superuser_headers,
+        json=[
+            perm_by_code["patients:read"],
+            perm_by_code["opd:read"],
+            perm_by_code["diagnostics:read"],
+        ],
+    ).status_code == 200
+    after_grant = client.get("/v1/api/auth/me", headers=headers)
+    assert after_grant.status_code == 200
+    assert after_grant.json()["permissions"] == [
+        "billing:read",
+        "diagnostics:read",
+        "opd:read",
+        "patients:read",
+    ]
+
+    # Revoke opd:read and diagnostics:read from role_a and verify immediate drop.
+    assert client.post(
+        f"/v1/api/auth/roles/{role_a_id}/permissions",
+        headers=superuser_headers,
+        json=[perm_by_code["patients:read"]],
+    ).status_code == 200
+    after_revoke = client.get("/v1/api/auth/me", headers=headers)
+    assert after_revoke.status_code == 200
+    assert after_revoke.json()["permissions"] == [
+        "billing:read",
+        "patients:read",
+    ]
+
+    # Revoke all remaining permissions across both roles -> empty permissions list.
+    assert client.post(
+        f"/v1/api/auth/roles/{role_a_id}/permissions",
+        headers=superuser_headers,
+        json=[],
+    ).status_code == 200
+    assert client.post(
+        f"/v1/api/auth/roles/{role_b_id}/permissions",
+        headers=superuser_headers,
+        json=[],
+    ).status_code == 200
+    after_full_revoke = client.get("/v1/api/auth/me", headers=headers)
+    assert after_full_revoke.status_code == 200
+    assert after_full_revoke.json()["permissions"] == []
+
+
+def test_15_auth_me_no_role_user_and_superuser_contract(
+    client, superuser_headers, multi_tenant_env
+):
+    """DEP-01: No-role users receive []; superusers preserve is_superuser=True without '*' literal."""
+    from sqlalchemy.orm import Session
+
+    from backend.domains.identity.models import User, UserStatusEnum
+    from backend.domains.identity.passwords import pwd_context
+    from tests.conftest import _mint_test_headers
+
+    engine = multi_tenant_env["tenant_engines"]["hms_default"]
+    with Session(engine) as db:
+        no_role_user = User(
+            login_id="NOROLE001",
+            email="norole@default.com",
+            hashed_password=pwd_context.hash("StaffPass123!"),
+            full_name="No Role User",
+            status=UserStatusEnum.ACTIVE,
+            is_superuser=False,
+        )
+        no_role_superuser = User(
+            login_id="SUPER_NOROLE01",
+            email="super_norole@default.com",
+            hashed_password=pwd_context.hash("StaffPass123!"),
+            full_name="Roleless Superuser",
+            status=UserStatusEnum.ACTIVE,
+            is_superuser=True,
+        )
+        db.add_all([no_role_user, no_role_superuser])
+        db.commit()
+
+    no_role_headers = _mint_test_headers(
+        multi_tenant_env,
+        "default",
+        "norole@default.com",
+        multi_tenant_env["tenant_keys"]["default"]["jwt"],
+        "HQ-HYD-01",
+    )
+    no_role_me = client.get("/v1/api/auth/me", headers=no_role_headers)
+    assert no_role_me.status_code == 200
+    assert no_role_me.json()["is_superuser"] is False
+    assert no_role_me.json()["roles"] == []
+    assert no_role_me.json()["permissions"] == []
+
+    all_perms = client.get("/v1/api/auth/permissions", headers=superuser_headers).json()
+    expected_catalog = sorted(p["code"] for p in all_perms)
+
+    superuser_me = client.get("/v1/api/auth/me", headers=superuser_headers)
+    assert superuser_me.status_code == 200
+    super_body = superuser_me.json()
+    assert super_body["is_superuser"] is True
+    assert "*" not in super_body["permissions"]
+    assert super_body["permissions"] == expected_catalog
+
+    roleless_super_headers = _mint_test_headers(
+        multi_tenant_env,
+        "default",
+        "super_norole@default.com",
+        multi_tenant_env["tenant_keys"]["default"]["jwt"],
+        "HQ-HYD-01",
+    )
+    roleless_super_me = client.get("/v1/api/auth/me", headers=roleless_super_headers)
+    assert roleless_super_me.status_code == 200
+    roleless_body = roleless_super_me.json()
+    assert roleless_body["is_superuser"] is True
+    assert roleless_body["roles"] == []
+    assert "*" not in roleless_body["permissions"]
+    assert roleless_body["permissions"] == expected_catalog
+
+
+def test_16_auth_me_schema_isolation_preserves_admin_users_contract(
+    client, superuser_headers
+):
+    """DEP-01: AuthMeResponse requires permissions, while /users* preserves UserMeResponse without permissions."""
+    with pytest.raises(ValidationError):
+        AuthMeResponse(
+            id=1,
+            login_id="USER1",
+            email="user1@default.com",
+            full_name="User One",
+            status="ACTIVE",
+            is_superuser=False,
+            roles=[],
+        )
+
+    users_res = client.get("/v1/api/auth/users", headers=superuser_headers)
+    assert users_res.status_code == 200
+    items = users_res.json()["items"]
+    assert len(items) >= 1
+    target = next(u for u in items if not u["is_superuser"])
+    assert "permissions" not in target
+
+    user_detail_res = client.get(f"/v1/api/auth/users/{target['id']}", headers=superuser_headers)
+    assert user_detail_res.status_code == 200
+    assert "permissions" not in user_detail_res.json()
+
+    user_update_res = client.put(
+        f"/v1/api/auth/users/{target['id']}",
+        headers=superuser_headers,
+        json={"full_name": target["full_name"]},
+    )
+    assert user_update_res.status_code == 200
+    assert "permissions" not in user_update_res.json()

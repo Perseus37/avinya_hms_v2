@@ -92,6 +92,10 @@ class UserMeResponse(BaseModel):
     roles: List[RoleResponse]
     model_config = ConfigDict(from_attributes=True)
 
+
+class AuthMeResponse(UserMeResponse):
+    permissions: List[str]
+
 class DepartmentCreate(BaseModel):
     code: str
     name: str
