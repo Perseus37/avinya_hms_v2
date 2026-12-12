@@ -1,6 +1,6 @@
 # Expanded Charge-Caller Revalidation
 
-**Document version:** 0.2.0  
+**Document version:** 0.3.0  
 **Review date:** 2026-12-12  
 **Status:** Focused repository revalidation; not an exhaustive dynamic call-graph proof.  
 **Implementation baseline:** `main` at `41614d24f31f3b7ece9623c910ee0155b3312ee8`.  
@@ -185,3 +185,26 @@ The patient-side charge/line writers additionally include the direct Billing man
 7. Keep application implementation and migrations blocked on owner/hospital approval of the financial policy register and canonical Billing command.
 
 **Scope note:** This addendum is a focused source inspection of named paths at the recorded baseline, not proof of an exhaustive dynamic call graph. No application code, schema, migration or runtime behavior changed.
+
+
+### 8.7 Route registration, worker registry and read-only consumers
+
+Additional checks at the same baseline:
+- `backend/main.py` imports and mounts the Billing, Insurance, ABDM, Procurement, Pharmacy, Diagnostics, Finance AP, Analytics and Reports routers on both the root API and the versioned sub-application. The NHCX callback is therefore part of the registered ABDM API surface, not merely an unused service helper.
+- `backend/core/queue.py` contains the inspected built-in registry handlers for email dispatch and privacy-retention execution/scheduled sweep. No patient charge, receipt, refund or payer-settlement handler was observed in that registry file. The worker entrypoint dispatches only registered task names; external/dynamic registration still needs to be ruled out.
+- `backend/domains/reports/registers_router.py`, `backend/domains/reports/router.py` and `backend/domains/analytics/router.py` read payment receipts, invoices, deposits, refunds and insurance claims for registers, AR/collection and analytics. These are downstream consumers in the inspected paths, not independent writers. Analytics includes some estimates based on current doctor fees; those estimates must not be presented as reconciled billed revenue.
+- Finance AP and Procurement supplier-payment/credit records remain separate from patient receipt records.
+
+### 8.8 Provider configuration and NHCX callback trust boundary
+
+The repository configuration review found:
+- `requirements.txt` includes the Stripe SDK.
+- `.env.example`, `.env.production.example` and `backend/core/config.py` expose Stripe secret/webhook settings.
+- The inspected Stripe webhook is the control-plane SaaS subscription handler described above.
+- No Razorpay, Cashfree, Paytm, PhonePe or other patient-payment SDK/configuration key was identified in the inspected dependency/configuration files. This is not a complete external deployment inventory.
+
+The NHCX adjudication callback route is protected by the application's `RequirePermission("billing:write", "insurance:write", "integrations:write")` dependency. The inspected route/service code does not itself show partner signature/HMAC verification. Do not conclude that partner authentication is absent: verify the intended NHCX gateway trust model, API gateway/mTLS/signature validation and deployment routing before treating this endpoint as an externally callable partner callback. A user-authorized internal operation and an authenticated partner callback are different trust contracts.
+
+### 8.9 Revalidation boundary
+
+The added checks narrow the known writer and integration inventory but do not prove repository-wide completeness. GitHub's code-search endpoint returned no usable symbol matches for this repository, so conclusions are based on the recorded tree and direct file reads. The remaining audit must include an offline whole-repository source scan or local clone-based search, all dynamic registrations, UI call chains and deployment/secret configuration. No code or migrations were changed.
