@@ -1,6 +1,6 @@
 # Architecture and Product Decision Register
 
-**Version:** 1.1.0
+**Version:** 1.2.0
 
 Record every material decision here. Do not rewrite history to hide reversals; add a new decision that supersedes the old one.
 
@@ -64,3 +64,18 @@ Template:
 - OPD/lab/IPD payment, deposit, credit and authorization gates.
 
 Schema-per-tenant is not the current approved direction. Database-per-tenant remains the baseline unless superseded by an approved ADR.
+
+
+### ADR-012 — Unified task-oriented hospital workflows and configurable service activation
+**Status:** Proposed; product-owner and pilot-hospital workflow validation required.  
+**Date:** 2026-12-12
+
+**Context:** Existing module-oriented navigation risks duplicating patient identification, appointment creation, operational handoffs and payment logic. Hospitals differ in collection location, payment timing, service gates, insurance handling and department workflows. New patients may enter directly through OPD, IPD, emergency, diagnostics or another enabled service; OPD must not be a universal prerequisite.
+
+**Proposed direction:** Design task-oriented workspaces around continuous end-to-end journeys. Provide one patient identity/intake capability that reuses verified existing details and continues into the selected service pathway. Registration and appointment creation are one continuous journey when appointment is the selected pathway. Existing patients can be classified as revisit/follow-up or new consultation through server-evaluated, versioned hospital policy. Keep patient, appointment, encounter, admission, order and financial records distinct.
+
+Provide a durable shared task/work-queue coordination capability. Separate requested, confirmed and activated service stages. Configure payment gate actions and collection locations independently by tenant/branch/department/service/payer. Diagnostics may gate order acceptance, collection, processing, verification or release according to approved hospital policy; no universal prepayment rule is assumed. Direct admission and emergency entry are supported without a forced OPD step, with clinically governed emergency exceptions.
+
+**Consequences:** Fewer duplicate screens and repeated data entry; stronger cross-department coordination; explicit API and workflow contracts required. Do not create one generic state machine for every domain, a parallel billing ledger or a frontend-only policy engine. Pricing, Billing, payer authorization, clinical and operational domain ownership remains as defined in existing contracts.
+
+**Approval boundary:** This ADR does not approve pilot hospital workflows, revisit durations, payment thresholds, collection desks, insurance terms, emergency exception roles, discharge conditions, backend implementation, migrations or frontend expansion. Those require owner and relevant hospital/domain approval. See WORKFLOW_ARCHITECTURE_AND_UX_SPEC.md, PAYMENT_OBLIGATIONS_AND_WORKFLOW_GATES.md and FIN-001–FIN-017.
