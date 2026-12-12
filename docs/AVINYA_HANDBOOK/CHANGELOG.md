@@ -1,5 +1,11 @@
 # Handbook Changelog
 
+## 1.15.0 — 2026-12-12
+- Record the existing tenant payment-policy flag for unfinalized interim payments and distinguish stored configuration from an enforced workflow gate.
+- Extend the domain scan across audit, clinical, facility, federation, FHIR, identity, policies, quality, privacy, realtime, service operations and workforce; record bounded negative findings.
+- Clarify that privacy retention reads invoice dependencies but is not a patient financial writer.
+
+
 ## 1.14.0 — 2026-12-12
 - Verify root and versioned API router registration for Billing, Insurance and NHCX surfaces.
 - Inspect the built-in worker task registry and distinguish read-only reports/analytics consumers from financial writers.
