@@ -9,7 +9,7 @@ Sources: `backend/core/seed.py`, `backend/core/dependencies.py`, and identity do
 - **Tenant & Branch Auth Authority (current implementation):** `get_current_user` verifies JWT tenant slug and branch code against the resolved `TenantContext`, and validates the active, unrevoked auth session. `X-Hospital-Subdomain` is a tenant routing hint, not authorization.
 - **Module licensing:** `RequireLicensedModule` enforces licensed tenant modules server-side.
 - **Permission checks:** `RequirePermission` checks exact permission codes and uses OR semantics when multiple codes are supplied; superusers bypass the check. Frontend roles and role labels are not authorization.
-- **DEP-01 status:** the replacement frontend requires top-level backend `user.permissions[]`. DEP-01 is implemented on a separate branch and is in draft PR #112; it is not part of `main` yet. Until merged, the current main auth response does not satisfy the frontend's authoritative-permission contract.
+- **DEP-01 status:** the replacement frontend requires top-level backend `user.permissions[]`. DEP-01 is implemented on `fix/dep-01-auth-me-main-integration` and is in draft PR #113; it is not part of `main` yet. Until merged, the current main auth response does not satisfy the frontend's authoritative-permission contract.
 
 ### Current seeded role templates
 
