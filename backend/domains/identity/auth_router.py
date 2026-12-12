@@ -33,6 +33,7 @@ from backend.core.dependencies import (
     RequirePermission,
     get_client_ip,
     get_current_user,
+    get_user_effective_permissions,
     tenant_header_scheme,
     validate_pagination,
     enforce_tenant_resource_quota,
@@ -67,7 +68,7 @@ from backend.domains.identity.models import (
 )
 from backend.domains.identity.passwords import pwd_context
 from backend.schemas.common import PaginatedResponse
-from backend.domains.identity.schemas import DepartmentCreate, DepartmentResponse, DepartmentUpdate, PermissionResponse, RoleCreate, RoleResponse, RoleUpdate, UserCreate, UserLogin, UserMeResponse, UserUpdate
+from backend.domains.identity.schemas import AuthMeResponse, DepartmentCreate, DepartmentResponse, DepartmentUpdate, PermissionResponse, RoleCreate, RoleResponse, RoleUpdate, UserCreate, UserLogin, UserMeResponse, UserUpdate
 
 from backend.domains.policies.router import get_or_create_policy
 from backend.security.totp import matching_totp_counter, totp_code as _totp_code
@@ -555,10 +556,17 @@ def oauth2_token(
     return result
 
 
-@router.get("/me", response_model=UserMeResponse)
-def get_logged_in_user(current_user: User = Depends(get_current_user)):
-    """Return the currently authenticated user record without exposing secrets."""
-    return current_user
+@router.get("/me", response_model=AuthMeResponse)
+def get_logged_in_user(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return the currently authenticated user record and DB-derived effective permissions."""
+    user_data = UserMeResponse.model_validate(current_user)
+    return AuthMeResponse(
+        **user_data.model_dump(),
+        permissions=get_user_effective_permissions(db, current_user),
+    )
 
 
 class UserPreferences(BaseModel):

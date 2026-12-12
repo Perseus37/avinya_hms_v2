@@ -131,6 +131,29 @@ def user_has_permission(db: Session, user: User, *permission_codes: str) -> bool
     return db.execute(stmt).scalar_one_or_none() is not None
 
 
+def get_user_effective_permissions(db: Session, user: User) -> list[str]:
+    """Return sorted, deduplicated effective permission codes from the database for the user."""
+    if user.is_superuser:
+        stmt = (
+            select(Permission.code)
+            .distinct()
+            .where(Permission.code != "*")
+            .order_by(Permission.code.asc())
+        )
+    else:
+        stmt = (
+            select(Permission.code)
+            .distinct()
+            .join(Role.permissions)
+            .join(Role.users)
+            .where(User.id == user.id)
+            .where(Permission.code != "*")
+            .order_by(Permission.code.asc())
+        )
+    codes = db.execute(stmt).scalars().all()
+    return sorted({code for code in codes if isinstance(code, str) and code.strip() and code.strip() != "*"})
+
+
 def RequirePermission(*permission_codes: str):
     """
     Strictly verifies that the authenticated user holds AT LEAST ONE of the exact
