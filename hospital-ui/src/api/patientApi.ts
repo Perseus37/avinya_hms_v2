@@ -1,4 +1,4 @@
-import { apiClient } from "./client";
+import { httpRequest } from "../services/httpClient";
 
 export interface PatientCreatePayload {
   mrn?: string;
@@ -53,33 +53,33 @@ export interface PincodeSuggestion {
 
 export const patientApi = {
   createPatient: async (payload: PatientCreatePayload): Promise<PatientCreatedResponse> => {
-    return apiClient<PatientCreatedResponse>("/api/patients", {
+    return httpRequest<PatientCreatedResponse>("/api/patients", {
       method: "POST",
       body: JSON.stringify(payload),
     });
   },
 
   listPatients: async (search?: string, page: number = 1): Promise<{ items: PatientCreatedResponse[]; total: number }> => {
-    return apiClient<{ items: PatientCreatedResponse[]; total: number }>("/api/patients", {
+    return httpRequest<{ items: PatientCreatedResponse[]; total: number }>("/api/patients", {
       params: { search, page, page_size: 20 },
     });
   },
 
   getPincodeSuggestions: async (pincode: string): Promise<PincodeSuggestion> => {
-    return apiClient<PincodeSuggestion>("/api/patients/pincode-suggestions", {
+    return httpRequest<PincodeSuggestion>("/api/patients/pincode-suggestions", {
       params: { pincode },
     });
   },
 
   updatePatient: async (id: number, payload: Partial<PatientCreatePayload>): Promise<PatientCreatedResponse> => {
-    return apiClient<PatientCreatedResponse>(`/api/patients/${id}`, {
+    return httpRequest<PatientCreatedResponse>(`/api/patients/${id}`, {
       method: "PUT",
       body: JSON.stringify(payload),
     });
   },
 
   getPatient: async (id: number): Promise<PatientCreatedResponse> => {
-    return apiClient<PatientCreatedResponse>(`/api/patients/${id}`);
+    return httpRequest<PatientCreatedResponse>(`/api/patients/${id}`);
   },
 };
 

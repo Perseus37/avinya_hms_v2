@@ -18,7 +18,7 @@ export interface DashboardDateRange {
 /**
  * Loads the Hospital Admin overview from existing, permission-gated domain APIs.
  * Each section is isolated so a missing optional module does not blank the entire page.
- * Tenant and authentication headers are supplied by the shared apiClient.
+ * Tenant and authentication headers are supplied by the shared httpClient.
  */
 export async function getHospitalAdminDashboard(
   range: DashboardDateRange

@@ -1,4 +1,4 @@
-import { apiClient } from "./client";
+import { httpRequest } from "../services/httpClient";
 
 export interface Page<T> {
   items: T[];
@@ -95,26 +95,26 @@ export interface ControlledSubstanceMovement {
 
 export const pharmacyApi = {
   listPrescriptions: (status: "ACTIVE" | "PARTIAL") =>
-    apiClient<Page<Prescription>>("/api/pharmacy/prescriptions", {
+    httpRequest<Page<Prescription>>("/api/pharmacy/prescriptions", {
       params: { status_filter: status, page: 1, page_size: 50 },
     }),
 
   listInventoryBatches: (medicationId?: number) =>
-    apiClient<Page<InventoryBatch>>("/api/pharmacy/inventory/batches", {
+    httpRequest<Page<InventoryBatch>>("/api/pharmacy/inventory/batches", {
       params: { medication_id: medicationId, include_depleted: false, page: 1, page_size: 50 },
     }),
 
   dispensePrescription: (prescriptionId: number, payload: DispenseRequest) =>
-    apiClient<DispenseResult>(`/api/pharmacy/prescriptions/${prescriptionId}/dispense`, {
+    httpRequest<DispenseResult>(`/api/pharmacy/prescriptions/${prescriptionId}/dispense`, {
       method: "POST",
       body: JSON.stringify(payload),
     }),
 
   listControlledSubstanceVaults: () =>
-    apiClient<ControlledSubstanceVault[]>("/api/pharmacy/controlled-substances/vault"),
+    httpRequest<ControlledSubstanceVault[]>("/api/pharmacy/controlled-substances/vault"),
 
   listControlledSubstanceMovements: (vaultId?: number) =>
-    apiClient<ControlledSubstanceMovement[]>("/api/pharmacy/controlled-substances/movements", {
+    httpRequest<ControlledSubstanceMovement[]>("/api/pharmacy/controlled-substances/movements", {
       params: { vault_id: vaultId },
     }),
 };

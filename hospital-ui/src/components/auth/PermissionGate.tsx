@@ -1,9 +1,9 @@
 import React from "react";
-import { PermissionCode, usePermissions } from "../../core/context/PermissionsContext";
+import { usePermissions } from "../../core/context/PermissionsContext";
 
 interface PermissionGateProps {
-  permission?: PermissionCode;
-  permissions?: PermissionCode[];
+  permission?: string;
+  permissions?: string[];
   requireAll?: boolean;
   children: React.ReactNode;
   fallback?: React.ReactNode;
@@ -16,9 +16,13 @@ export const PermissionGate: React.FC<PermissionGateProps> = ({
   children,
   fallback = null,
 }) => {
-  const { hasPermission, hasAllPermissions, hasAnyPermission } = usePermissions();
+  const { isAuthoritative, hasPermission, hasAllPermissions, hasAnyPermission } = usePermissions();
 
-  let isAllowed = true;
+  if (!isAuthoritative) {
+    return <>{fallback}</>;
+  }
+
+  let isAllowed = false;
 
   if (permission) {
     isAllowed = hasPermission(permission);
@@ -32,4 +36,3 @@ export const PermissionGate: React.FC<PermissionGateProps> = ({
 
   return <>{children}</>;
 };
-

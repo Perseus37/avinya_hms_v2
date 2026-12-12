@@ -991,10 +991,10 @@ export const PatientRegistrationWorkspace: React.FC = () => {
 
           <div className="flex items-center justify-end gap-3 pt-2">
             <PermissionGate
-              permission="patient.register"
+              permission="patients:write"
               fallback={
                 <div className="p-3 rounded-lg bg-amber-950/40 border border-amber-800/60 text-xs text-amber-300 font-mono">
-                  🔒 Action Locked: Active staff role does not possess &apos;patient.register&apos; authorization.
+                  🔒 Action Locked: Active staff permissions do not include &apos;patients:write&apos;.
                 </div>
               }
             >

@@ -91,6 +91,7 @@ export function clearAccessSession(): void {
   if (typeof window !== "undefined") {
     localStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN);
     localStorage.removeItem("avinya_user_profile");
+    localStorage.removeItem("avinya_dev_simulated_role");
   }
 }
 
@@ -186,9 +187,17 @@ async function executeFetch(url: string, init: RequestInit): Promise<Response> {
   }
 }
 
-async function parseSuccessOrThrow<T>(response: Response): Promise<T> {
+async function parseSuccessOrThrow<T>(response: Response, endpoint: string): Promise<T> {
   if (!response.ok) {
-    throw await toApiError(response);
+    const err = await toApiError(response);
+    if (response.status === 403 && typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("avinya:forbidden", {
+          detail: { endpoint, message: err.message },
+        })
+      );
+    }
+    throw err;
   }
   if (response.status === 204) {
     return undefined as T;
@@ -232,7 +241,7 @@ export async function httpRequest<T>(endpoint: string, options: HttpRequestOptio
     if (newToken) {
       headers["Authorization"] = `Bearer ${newToken}`;
       const retryRes = await executeFetch(url, { ...fetchOptions, headers });
-      return parseSuccessOrThrow<T>(retryRes);
+      return parseSuccessOrThrow<T>(retryRes, endpoint);
     }
     clearAccessSession();
     if (typeof window !== "undefined") {
@@ -240,5 +249,5 @@ export async function httpRequest<T>(endpoint: string, options: HttpRequestOptio
     }
   }
 
-  return parseSuccessOrThrow<T>(response);
+  return parseSuccessOrThrow<T>(response, endpoint);
 }

@@ -1,4 +1,4 @@
-import { apiClient } from "./client";
+import { httpRequest } from "../services/httpClient";
 
 export interface ExecutiveCommandCenterData {
   window: {
@@ -51,7 +51,7 @@ export const analyticsApi = {
     startDate?: string,
     endDate?: string
   ): Promise<ExecutiveCommandCenterData> => {
-    return apiClient<ExecutiveCommandCenterData>("/api/analytics/executive-command-center", {
+    return httpRequest<ExecutiveCommandCenterData>("/api/analytics/executive-command-center", {
       params: {
         start_date: startDate,
         end_date: endDate,
@@ -60,7 +60,7 @@ export const analyticsApi = {
   },
 
   getFinancialRevenueCycle: async (startDate?: string, endDate?: string) => {
-    return apiClient("/api/analytics/financial-revenue-cycle", {
+    return httpRequest("/api/analytics/financial-revenue-cycle", {
       params: {
         start_date: startDate,
         end_date: endDate,
@@ -69,7 +69,7 @@ export const analyticsApi = {
   },
 
   getCareTimings: async (startDate?: string, endDate?: string) => {
-    return apiClient("/api/analytics/care-timings", {
+    return httpRequest("/api/analytics/care-timings", {
       params: {
         start_date: startDate,
         end_date: endDate,
@@ -78,7 +78,7 @@ export const analyticsApi = {
   },
 
   getClinicalQualityAndSafety: async (startDate?: string, endDate?: string) => {
-    return apiClient("/api/analytics/clinical-quality-and-safety", {
+    return httpRequest("/api/analytics/clinical-quality-and-safety", {
       params: {
         start_date: startDate,
         end_date: endDate,

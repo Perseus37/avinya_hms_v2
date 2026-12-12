@@ -1,4 +1,4 @@
-import { apiClient } from "./client";
+import { httpRequest } from "../services/httpClient";
 
 export interface EmarAdministrationPayload {
   prescription_item_id: number;
@@ -47,43 +47,43 @@ export interface MlcPoliceIntimationPayload {
 
 export const nursingErApi = {
   recordEmarAdministration: async (encounterId: number, payload: EmarAdministrationPayload) => {
-    return apiClient(`/api/nursing/encounters/${encounterId}/emar`, {
+    return httpRequest(`/api/nursing/encounters/${encounterId}/emar`, {
       method: "POST",
       body: JSON.stringify(payload),
     });
   },
 
   listEmarLogs: async (encounterId: number) => {
-    return apiClient(`/api/nursing/encounters/${encounterId}/emar`);
+    return httpRequest(`/api/nursing/encounters/${encounterId}/emar`);
   },
 
   recordFluidBalanceLog: async (encounterId: number, payload: FluidLogPayload) => {
-    return apiClient(`/api/nursing/encounters/${encounterId}/fluid-logs`, {
+    return httpRequest(`/api/nursing/encounters/${encounterId}/fluid-logs`, {
       method: "POST",
       body: JSON.stringify(payload),
     });
   },
 
   getFluidBalanceSummary: async (encounterId: number) => {
-    return apiClient(`/api/nursing/encounters/${encounterId}/fluid-balance`);
+    return httpRequest(`/api/nursing/encounters/${encounterId}/fluid-balance`);
   },
 
   recordErTriageAssessment: async (encounterId: number, payload: ErTriagePayload) => {
-    return apiClient(`/api/er/encounters/${encounterId}/triage`, {
+    return httpRequest(`/api/er/encounters/${encounterId}/triage`, {
       method: "POST",
       body: JSON.stringify(payload),
     });
   },
 
   registerMlc: async (payload: MlcCreatePayload) => {
-    return apiClient("/api/er/mlc", {
+    return httpRequest("/api/er/mlc", {
       method: "POST",
       body: JSON.stringify(payload),
     });
   },
 
   recordMlcPoliceIntimation: async (mlcId: number, payload: MlcPoliceIntimationPayload) => {
-    return apiClient(`/api/er/mlc/${mlcId}/police-intimation`, {
+    return httpRequest(`/api/er/mlc/${mlcId}/police-intimation`, {
       method: "PATCH",
       body: JSON.stringify(payload),
     });

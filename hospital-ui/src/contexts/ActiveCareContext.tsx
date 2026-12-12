@@ -81,11 +81,15 @@ export const ActiveCareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const handleSessionExpired = () => {
+    const handleSessionEnd = () => {
       setIds(EMPTY_CARE_IDS);
     };
-    window.addEventListener("avinya:session-expired", handleSessionExpired);
-    return () => window.removeEventListener("avinya:session-expired", handleSessionExpired);
+    window.addEventListener("avinya:session-expired", handleSessionEnd);
+    window.addEventListener("avinya:logout", handleSessionEnd);
+    return () => {
+      window.removeEventListener("avinya:session-expired", handleSessionEnd);
+      window.removeEventListener("avinya:logout", handleSessionEnd);
+    };
   }, []);
 
   const value = useMemo<ActiveCareContextValue>(

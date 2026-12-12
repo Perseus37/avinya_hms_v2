@@ -21,13 +21,14 @@ export interface UserProfile {
   login_id: string;
   email: string;
   full_name: string;
-  status: "ACTIVE" | "LOCKED" | "SUSPENDED";
+  status: "ACTIVE" | "LOCKED" | "SUSPENDED" | "DEACTIVATED";
   is_superuser: boolean;
+  permissions?: string[];
   roles: Array<{
     id: number;
     code: string;
     name: string;
-    permissions?: Array<{ code: string }>;
+    description?: string | null;
   }>;
 }
 

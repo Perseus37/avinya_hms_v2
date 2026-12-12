@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, FlaskConical, Plus, RefreshCw, ShieldCheck } from "lucide-react";
-import { apiClient } from "../../api/client";
+import { httpRequest } from "../../services/httpClient";
 import { patientApi, type PatientCreatedResponse } from "../../api/patientApi";
 
 type TaskStatus =
@@ -97,10 +97,10 @@ export const DiagnosticsWorkspace: React.FC = () => {
     setError(null);
     try {
       const [worklist, alerts] = await Promise.all([
-        apiClient<Page<DiagnosticTask>>("/api/diagnostics/tasks/worklist", {
+        httpRequest<Page<DiagnosticTask>>("/api/diagnostics/tasks/worklist", {
           params: { page: 1, page_size: 100 },
         }),
-        apiClient<DiagnosticTask[]>("/api/diagnostics/tasks/panic-alerts"),
+        httpRequest<DiagnosticTask[]>("/api/diagnostics/tasks/panic-alerts"),
       ]);
       setTasks(worklist.items);
       setPanicAlerts(alerts);
@@ -113,7 +113,7 @@ export const DiagnosticsWorkspace: React.FC = () => {
 
   useEffect(() => {
     void loadWorklists();
-    apiClient<Page<ServiceCatalogItem>>("/api/diagnostics/catalog", {
+    httpRequest<Page<ServiceCatalogItem>>("/api/diagnostics/catalog", {
       params: { page: 1, page_size: 100 },
     })
       .then((response) => setCatalog(response.items.filter((item) => item.is_active)))
@@ -144,7 +144,7 @@ export const DiagnosticsWorkspace: React.FC = () => {
     setSaving(true);
     setError(null);
     try {
-      await apiClient<DiagnosticOrderCreated>("/api/diagnostics/orders", {
+      await httpRequest<DiagnosticOrderCreated>("/api/diagnostics/orders", {
         method: "POST",
         body: JSON.stringify({
           patient_id: selectedPatientId,
@@ -179,7 +179,7 @@ export const DiagnosticsWorkspace: React.FC = () => {
     setSaving(true);
     setError(null);
     try {
-      await apiClient(`/api/diagnostics/tasks/${task.id}/result`, {
+      await httpRequest(`/api/diagnostics/tasks/${task.id}/result`, {
         method: "PATCH",
         body: JSON.stringify(payload),
       });

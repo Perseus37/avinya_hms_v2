@@ -34,24 +34,21 @@ export class ErrorBoundary extends Component<Props, State> {
   public render() {
     if (this.state.hasError) {
       return (
-        <div className="flex-1 flex flex-col items-center justify-center p-8 bg-slate-950 text-slate-100">
-          <div className="w-14 h-14 rounded-2xl bg-rose-950/60 border border-rose-800 flex items-center justify-center text-rose-400 mb-4 shadow-xl">
-            <AlertOctagon size={28} />
+        <div className="av-surface-subtle flex flex-1 flex-col items-center justify-center rounded-xl border p-8 text-center">
+          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-[var(--av-critical-border)] bg-[var(--av-critical-soft)] text-[var(--av-critical)]">
+            <AlertOctagon size={24} aria-hidden="true" />
           </div>
-          <h2 className="text-lg font-bold text-slate-100 mb-1">
-            {this.props.fallbackTitle || "Clinical Component Exception"}
+          <h2 className="text-base font-bold text-[var(--av-text)]">
+            {this.props.fallbackTitle || "Workspace Render Exception"}
           </h2>
-          <p className="text-xs text-slate-400 max-w-md text-center mb-4">
-            An isolated rendering error occurred in this workspace. The rest of your clinical workstation and patient safety context remains safe and active.
+          <p className="mb-4 mt-1 max-w-md text-xs leading-relaxed text-[var(--av-text-muted)]">
+            An isolated rendering error occurred in {this.props.moduleName || "this workspace"}. Your session and other modules remain unaffected.
           </p>
-          <div className="p-3 rounded-lg bg-slate-900 border border-slate-800 font-mono text-[11px] text-rose-300 max-w-lg overflow-x-auto mb-4">
+          <div className="av-mono mb-4 max-w-lg overflow-x-auto rounded-lg border border-[var(--av-critical-border)] bg-[var(--av-surface)] p-3 text-[11px] text-[var(--av-critical)]">
             {this.state.error?.message || "Unknown rendering exception"}
           </div>
-          <Button
-            onClick={this.handleReset}
-            className="flex items-center gap-1.5 text-xs bg-sky-600 hover:bg-sky-500 text-slate-950 font-bold"
-          >
-            <RotateCcw size={14} />
+          <Button onClick={this.handleReset} className="flex items-center gap-1.5 text-xs font-semibold">
+            <RotateCcw size={14} aria-hidden="true" />
             <span>Recover Workspace</span>
           </Button>
         </div>

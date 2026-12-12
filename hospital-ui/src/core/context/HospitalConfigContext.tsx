@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useRef } from "r
 import { generateEnterprise500Beds } from "../../data/enterpriseBeds";
 import { uiApi } from "../../api/uiApi";
 import { HardwarePrinterBackendConfig } from "../../types";
-import { getTenantSlug } from "../../api/client";
+import { getTenantRoutingHint } from "../../services/httpClient";
 import { useTenantBranding } from "./TenantBrandingContext";
 
 export type BedCategory = "General" | "Semi-Private" | "Private" | "ICU";
@@ -149,7 +149,7 @@ export interface PrintTemplatesConfig {
 
 const DEFAULT_PROFILE: HospitalProfile = {
   name: "Healthcare",
-  subdomain: getTenantSlug(),
+  subdomain: getTenantRoutingHint(),
   address: "",
   phone: "",
   emergencyPhone: "",
@@ -362,7 +362,7 @@ interface HospitalConfigContextType {
 
 const HospitalConfigContext = createContext<HospitalConfigContextType | undefined>(undefined);
 
-const tenantStoragePrefix = `tenant:${getTenantSlug()}:`;
+const tenantStoragePrefix = `tenant:${getTenantRoutingHint()}:`;
 const STORAGE_KEYS = {
   PROFILE: `${tenantStoragePrefix}hospital_profile`,
   POLICIES: `${tenantStoragePrefix}hospital_policies`,

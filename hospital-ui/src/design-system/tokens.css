@@ -1,0 +1,131 @@
+/* Avinya HMS Design System Tokens — Stage 1 */
+
+:root,
+:root[data-theme="light"] {
+  --av-bg: #f4f6f9;
+  --av-surface: #ffffff;
+  --av-surface-subtle: #f8fafc;
+  --av-surface-elevated: #ffffff;
+  --av-border: #e2e8f0;
+  --av-border-strong: #cbd5e1;
+  --av-text: #0f172a;
+  --av-text-secondary: #334155;
+  --av-text-muted: #64748b;
+
+  --av-primary: var(--tenant-primary, #1d4ed8);
+  --av-primary-hover: color-mix(in srgb, var(--av-primary) 88%, black);
+  --av-primary-soft: color-mix(in srgb, var(--av-primary) 10%, white);
+  --av-primary-text: var(--av-primary);
+
+  --av-success: #15803d;
+  --av-success-soft: #f0fdf4;
+  --av-success-border: #bbf7d0;
+
+  --av-warning: #b45309;
+  --av-warning-soft: #fffbeb;
+  --av-warning-border: #fde68a;
+
+  --av-critical: #b91c1c;
+  --av-critical-soft: #fef2f2;
+  --av-critical-border: #fecaca;
+
+  --av-info: #0369a1;
+  --av-info-soft: #f0f9ff;
+  --av-info-border: #bae6fd;
+
+  --av-focus-ring: #2563eb;
+  --av-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --av-shadow-md: 0 6px 20px rgba(15, 23, 42, 0.08);
+  --av-radius-sm: 0.375rem;
+  --av-radius-md: 0.5rem;
+  --av-radius-lg: 0.75rem;
+}
+
+:root[data-theme="dark"] {
+  --av-bg: #0b1120;
+  --av-surface: #111827;
+  --av-surface-subtle: #0f172a;
+  --av-surface-elevated: #1e293b;
+  --av-border: #1e293b;
+  --av-border-strong: #334155;
+  --av-text: #f1f5f9;
+  --av-text-secondary: #cbd5e1;
+  --av-text-muted: #94a3b8;
+
+  --av-primary: var(--tenant-primary, #38bdf8);
+  --av-primary-hover: color-mix(in srgb, var(--av-primary) 85%, white);
+  --av-primary-soft: color-mix(in srgb, var(--av-primary) 16%, #0f172a);
+  --av-primary-text: #7dd3fc;
+
+  --av-success: #4ade80;
+  --av-success-soft: #052e16;
+  --av-success-border: #166534;
+
+  --av-warning: #fbbf24;
+  --av-warning-soft: #451a03;
+  --av-warning-border: #92400e;
+
+  --av-critical: #f87171;
+  --av-critical-soft: #450a0a;
+  --av-critical-border: #991b1b;
+
+  --av-info: #38bdf8;
+  --av-info-soft: #082f49;
+  --av-info-border: #075985;
+
+  --av-focus-ring: #38bdf8;
+  --av-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --av-shadow-md: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+.av-shell {
+  background-color: var(--av-bg);
+  color: var(--av-text);
+}
+
+.av-surface {
+  background-color: var(--av-surface);
+  border-color: var(--av-border);
+  color: var(--av-text);
+}
+
+.av-surface-subtle {
+  background-color: var(--av-surface-subtle);
+  border-color: var(--av-border);
+  color: var(--av-text);
+}
+
+.av-focus-ring:focus-visible {
+  outline: 2px solid var(--av-focus-ring);
+  outline-offset: 2px;
+}
+
+.av-skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0.5rem;
+  z-index: 100;
+  padding: 0.5rem 0.875rem;
+  border-radius: var(--av-radius-md);
+  background: var(--av-primary);
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.av-skip-link:focus {
+  left: 0.75rem;
+}
+
+@media print {
+  :root,
+  :root[data-theme="dark"],
+  :root[data-theme="light"] {
+    --av-bg: #ffffff;
+    --av-surface: #ffffff;
+    --av-surface-subtle: #ffffff;
+    --av-border: #d1d5db;
+    --av-text: #111827;
+    --av-text-muted: #4b5563;
+  }
+}

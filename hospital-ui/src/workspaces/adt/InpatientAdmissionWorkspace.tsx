@@ -1423,10 +1423,10 @@ export const InpatientAdmissionWorkspace: React.FC = () => {
 
           <div className="flex items-center justify-end gap-3 pt-2">
             <PermissionGate
-              permission="bed.allocate"
+              permission="adt:write"
               fallback={
                 <div className="p-3 rounded-lg bg-amber-950/40 border border-amber-800/60 text-xs text-amber-300 font-mono">
-                  🔒 Action Locked: Your current staff role does not possess &apos;bed.allocate&apos; authorization.
+                  🔒 Action Locked: Active staff permissions do not include &apos;adt:write&apos;.
                 </div>
               }
             >

@@ -161,4 +161,31 @@ describe("httpClient Stage 0 gateway", () => {
     });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
+
+  it("dispatches avinya:forbidden on HTTP 403 while keeping valid access session intact", async () => {
+    setAccessToken("valid-session-jwt");
+    let forbiddenDetail: { endpoint?: string; message?: string } | null = null;
+    const onForbidden = (ev: Event) => {
+      forbiddenDetail = (ev as CustomEvent<{ endpoint?: string; message?: string }>).detail;
+    };
+    window.addEventListener("avinya:forbidden", onForbidden);
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ detail: "Required permission 'billing:read' missing." }), {
+        status: 403,
+      })
+    );
+
+    await expect(httpRequest("/api/billing/invoices")).rejects.toMatchObject({
+      status: 403,
+      isForbidden: true,
+    });
+    expect(getAccessToken()).toBe("valid-session-jwt");
+    expect(forbiddenDetail).toMatchObject({
+      endpoint: "/api/billing/invoices",
+      message: "Required permission 'billing:read' missing.",
+    });
+
+    window.removeEventListener("avinya:forbidden", onForbidden);
+  });
 });

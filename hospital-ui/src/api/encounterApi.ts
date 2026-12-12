@@ -1,4 +1,4 @@
-import { apiClient } from "./client";
+import { httpRequest } from "../services/httpClient";
 
 export interface AppointmentStatusUpdatePayload {
   status: "SCHEDULED" | "ARRIVED" | "IN_CONSULTATION" | "COMPLETED" | "CANCELLED" | "NO_SHOW";
@@ -36,34 +36,34 @@ export const encounterApi = {
     appointmentId: number,
     status: AppointmentStatusUpdatePayload["status"]
   ) => {
-    return apiClient(`/api/appointments/${appointmentId}/status`, {
+    return httpRequest(`/api/appointments/${appointmentId}/status`, {
       method: "PATCH",
       body: JSON.stringify({ status }),
     });
   },
 
   createClinicalNote: async (encounterId: number, note: ClinicalNotePayload) => {
-    return apiClient(`/api/encounters/${encounterId}/notes`, {
+    return httpRequest(`/api/encounters/${encounterId}/notes`, {
       method: "POST",
       body: JSON.stringify(note),
     });
   },
 
   signClinicalNote: async (noteId: number) => {
-    return apiClient(`/api/notes/${noteId}/sign`, {
+    return httpRequest(`/api/notes/${noteId}/sign`, {
       method: "PATCH",
     });
   },
 
   createPrescription: async (payload: CreatePrescriptionPayload) => {
-    return apiClient("/api/prescriptions", {
+    return httpRequest("/api/prescriptions", {
       method: "POST",
       body: JSON.stringify(payload),
     });
   },
 
   createDiagnosticOrder: async (payload: DiagnosticOrderPayload) => {
-    return apiClient("/api/orders", {
+    return httpRequest("/api/orders", {
       method: "POST",
       body: JSON.stringify(payload),
     });
