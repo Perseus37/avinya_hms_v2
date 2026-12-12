@@ -1,6 +1,6 @@
 # Avinya HMS — Project Handbook
 
-**Handbook version:** 1.12.0 | **Status:** Proposed baseline, pending review and merge | **First release:** Controlled pilot at one small hospital
+**Handbook version:** 1.13.0 | **Status:** Proposed baseline, pending review and merge | **First release:** Controlled pilot at one small hospital
 
 This handbook is the durable source of truth for product intent, architecture constraints, engineering rules, delivery status and handover. Read it before making changes.
 
