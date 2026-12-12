@@ -1,5 +1,10 @@
 # Handbook Changelog
 
+## 1.7.0 — 2026-12-12
+- Inventory existing invoice, receipt, discount, deposit, reversal and refund implementation against the payment obligation/gate target contract.
+- Record migration gaps for deleted receipt reversals, optional idempotency, invoice-centric balances, mutable deposit balances, discount mutation and missing explicit payer-authorization/gate evidence.
+- Add a staged compatibility and reconciliation sequence; no application implementation is authorized.
+
 ## 1.6.0 — 2026-12-12
 - Define payment obligations, confirmed receipts, allocations, deposits/advances and payer authorizations as distinct financial concepts.
 - Specify configurable, versioned workflow gates with exact obligation scope, approved-discount treatment, partial/split settlement, payer evidence and audited exceptions.
