@@ -29,7 +29,8 @@ logger = logging.getLogger("avinya.seed")
 GRANULAR_PERMISSIONS = [
     # Patients & MPI
     ("patients:read", "View patient profiles and charted allergies", "Patients"),
-    ("patients:write", "Register patients and chart allergies", "Patients"),
+    ("patients:write", "Update patient demographics and chart allergies", "Patients"),
+    ("patients:register", "Register new patients without editing existing charts", "Patients"),
     ("patients:delete", "Deactivate patient records or allergies", "Patients"),
     # Clinical MDM
     ("mdm:read", "View clinical dictionaries and taxonomies", "ClinicalMDM"),
@@ -60,6 +61,7 @@ GRANULAR_PERMISSIONS = [
     ("billing:write", "Create invoices, append catalog items, and record payments", "Billing"),
     ("billing:reverse", "Void invoices, remove line items, and reverse payments", "Billing"),
     # Tenant configuration and white-label identity
+    ("config:read", "View tenant branding and application configuration", "IAM"),
     ("config:write", "Manage tenant branding and application configuration", "IAM"),
     # IAM & User Administration
     ("iam:read", "View users, roles, departments, and permissions", "IAM"),
@@ -172,6 +174,28 @@ def ensure_permissions_exist(db: Session) -> dict[str, Permission]:
     db.flush()
     return existing
 
+def _ensure_role_permissions(
+    db: Session,
+    perm_map: dict[str, Permission],
+    code: str,
+    name: str,
+    description: str,
+    permission_codes: list[str],
+) -> Role:
+    """Create a missing built-in role without overwriting existing tenant customization."""
+    role = db.query(Role).filter(Role.code == code).first()
+    if role is None:
+        role = Role(
+            code=code,
+            name=name,
+            description=description,
+            is_system_role=True,
+        )
+        db.add(role)
+        db.flush()
+        role.permissions.extend(perm_map[permission] for permission in permission_codes)
+    return role
+
 
 def seed_universal_hospital_data(
     db: Session,
@@ -187,10 +211,40 @@ def seed_universal_hospital_data(
     perm_map = ensure_permissions_exist(db)
 
     if db.query(User).first():
-        # Idempotently grant newly introduced permissions to roles in existing tenants.
+        # Additive upgrades only: preserve each hospital's existing role customization.
         existing_admin_role = db.query(Role).filter(Role.code == "ROLE_ADMIN").first()
-        if existing_admin_role and perm_map["config:write"] not in existing_admin_role.permissions:
-            existing_admin_role.permissions.append(perm_map["config:write"])
+        if existing_admin_role:
+            for permission_code in ("config:read", "config:write"):
+                permission = perm_map[permission_code]
+                if permission not in existing_admin_role.permissions:
+                    existing_admin_role.permissions.append(permission)
+
+        existing_doctor_role = db.query(Role).filter(Role.code == "ROLE_DOCTOR").first()
+        if existing_doctor_role and perm_map["clinical:read"] not in existing_doctor_role.permissions:
+            existing_doctor_role.permissions.append(perm_map["clinical:read"])
+
+        existing_nurse_role = db.query(Role).filter(Role.code == "ROLE_NURSE").first()
+        if existing_nurse_role:
+            for permission_code in ("nursing:read", "nursing:write"):
+                permission = perm_map[permission_code]
+                if permission not in existing_nurse_role.permissions:
+                    existing_nurse_role.permissions.append(permission)
+
+        existing_auditor_role = db.query(Role).filter(Role.code == "ROLE_AUDITOR_READONLY").first()
+        if existing_auditor_role and perm_map["config:read"] not in existing_auditor_role.permissions:
+            existing_auditor_role.permissions.append(perm_map["config:read"])
+
+        _ensure_role_permissions(
+            db, perm_map, "ROLE_RECEPTION", "Reception",
+            "Patient registration, lookup, and OPD scheduling",
+            ["patients:read", "patients:register", "opd:read", "opd:write"],
+        )
+        _ensure_role_permissions(
+            db, perm_map, "ROLE_LAB_TECH", "Laboratory Technician",
+            "Diagnostic worklists and result entry without independent verification",
+            ["patients:read", "diagnostics:read", "diagnostics:write"],
+        )
+
         existing_billing_role = db.query(Role).filter(Role.code == "ROLE_BILLING").first()
         if existing_billing_role and perm_map["finance:read"] not in existing_billing_role.permissions:
             existing_billing_role.permissions.append(perm_map["finance:read"])
@@ -224,6 +278,18 @@ def seed_universal_hospital_data(
         description="Ward map, ADT bed movement, and emergency patient access",
         is_system_role=True,
     )
+    role_reception = Role(
+        code="ROLE_RECEPTION",
+        name="Reception",
+        description="Patient registration, lookup, and OPD scheduling",
+        is_system_role=True,
+    )
+    role_lab_tech = Role(
+        code="ROLE_LAB_TECH",
+        name="Laboratory Technician",
+        description="Diagnostic worklists and result entry without independent verification",
+        is_system_role=True,
+    )
     role_pharm = Role(
         code="ROLE_PHARMACIST",
         name="Clinical Pharmacist",
@@ -252,11 +318,20 @@ def seed_universal_hospital_data(
         perm_map["adt:read"], perm_map["adt:write"], perm_map["adt:discharge"],
         perm_map["wards:read"], perm_map["diagnostics:read"], perm_map["diagnostics:write"],
         perm_map["pharmacy:read"], perm_map["pharmacy:write"],
-        perm_map["break_glass:request"],
+        perm_map["break_glass:request"], perm_map["clinical:read"],
     ])
     role_nurse.permissions.extend([
         perm_map["patients:read"], perm_map["wards:read"], perm_map["wards:write"],
         perm_map["adt:read"], perm_map["adt:write"], perm_map["break_glass:request"],
+        perm_map["nursing:read"], perm_map["nursing:write"],
+    ])
+    role_reception.permissions.extend([
+        perm_map["patients:read"], perm_map["patients:register"],
+        perm_map["opd:read"], perm_map["opd:write"],
+    ])
+    role_lab_tech.permissions.extend([
+        perm_map["patients:read"], perm_map["diagnostics:read"],
+        perm_map["diagnostics:write"],
     ])
     role_pharm.permissions.extend([
         perm_map["patients:read"], perm_map["pharmacy:read"],
@@ -273,7 +348,7 @@ def seed_universal_hospital_data(
         if code.endswith(":read") and code != "payroll:read"
     ])
 
-    db.add_all([role_admin, role_doctor, role_nurse, role_pharm, role_billing, role_auditor])
+    db.add_all([role_admin, role_doctor, role_nurse, role_reception, role_lab_tech, role_pharm, role_billing, role_auditor])
     db.flush()
 
     admin_user = User(
