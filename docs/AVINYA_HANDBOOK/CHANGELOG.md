@@ -1,5 +1,11 @@
 # Handbook Changelog
 
+## 1.6.0 — 2026-12-12
+- Define payment obligations, confirmed receipts, allocations, deposits/advances and payer authorizations as distinct financial concepts.
+- Specify configurable, versioned workflow gates with exact obligation scope, approved-discount treatment, partial/split settlement, payer evidence and audited exceptions.
+- Add payment-provider idempotency, concurrency, refund/reversal, reconciliation and OPD/diagnostics policy decision requirements.
+- Explicitly leave pilot payment thresholds and OPD/lab gate choices for owner and hospital approval.
+
 ## 1.5.0 — 2026-12-06
 - Add billing integrity and charge ownership matrix across OPD, diagnostics, IPD, surgery, OT, pharmacy, blood bank, cashier, discounts and payer adjustments.
 - Define source-event/component identity, idempotent charge creation, immutable snapshot linkage, payment-gate evidence and append-only correction rules.
