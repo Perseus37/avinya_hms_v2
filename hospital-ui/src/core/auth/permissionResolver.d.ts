@@ -1,6 +1,6 @@
 export interface PermissionUserInput {
   is_superuser?: boolean;
-  permissions?: Array<string | { code?: string }>;
+  permissions?: string[];
   roles?: Array<{
     code?: string;
     /** Nested role permissions are ignored for authorization; included only for raw API shape compatibility. */

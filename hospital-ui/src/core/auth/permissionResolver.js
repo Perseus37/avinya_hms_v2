@@ -26,15 +26,10 @@ function isPlainObject(value) {
 function parseTopLevelPermissions(entries) {
   const effective = new Set();
   for (const entry of entries) {
-    let rawCode = null;
-    if (typeof entry === "string") {
-      rawCode = entry;
-    } else if (isPlainObject(entry) && typeof entry.code === "string") {
-      rawCode = entry.code;
-    } else {
+    if (typeof entry !== "string") {
       return null;
     }
-    const normalized = rawCode.trim();
+    const normalized = entry.trim();
     // Wildcard "*" is forbidden in non-superuser arrays.
     if (normalized === "*") {
       return null;

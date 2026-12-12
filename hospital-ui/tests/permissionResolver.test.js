@@ -92,16 +92,36 @@ test("prevents revocation bypass when top-level user.permissions[] is empty whil
   assert.equal(hasAnyPermission(whitespaceOnlyPerms, ["opd:write"]), false);
 });
 
-test("uses authoritative top-level user.permissions[] cleanly", () => {
+test("uses authoritative top-level string user.permissions[] cleanly", () => {
   const doctorWithTopLevel = {
     is_superuser: false,
     roles: [{ code: "ROLE_ADMIN" }],
-    permissions: ["patients:read", { code: "opd:write" }],
+    permissions: ["patients:read", " opd:write "],
   };
   assert.equal(hasAuthoritativePermissions(doctorWithTopLevel), true);
   assert.equal(hasAnyPermission(doctorWithTopLevel, ["opd:write"]), true);
   assert.equal(hasAnyPermission(doctorWithTopLevel, ["iam:write"]), false);
   assert.equal(hasAnyPermission(doctorWithTopLevel, ["break_glass:request"]), false);
+});
+
+test("rejects object-shaped entries inside top-level user.permissions[] and fails closed", () => {
+  const objectEntriesUser = {
+    is_superuser: false,
+    roles: [{ code: "ROLE_DOCTOR" }],
+    permissions: [{ code: "patients:read" }],
+  };
+  assert.equal(hasAuthoritativePermissions(objectEntriesUser), false);
+  assert.equal(extractEffectivePermissions(objectEntriesUser).size, 0);
+  assert.equal(hasAnyPermission(objectEntriesUser, ["patients:read"]), false);
+
+  const mixedStringAndObjectUser = {
+    is_superuser: false,
+    permissions: ["patients:read", { code: "opd:write" }],
+  };
+  assert.equal(hasAuthoritativePermissions(mixedStringAndObjectUser), false);
+  assert.equal(extractEffectivePermissions(mixedStringAndObjectUser).size, 0);
+  assert.equal(hasAnyPermission(mixedStringAndObjectUser, ["patients:read"]), false);
+  assert.equal(hasAnyPermission(mixedStringAndObjectUser, ["opd:write"]), false);
 });
 
 test("grants wildcard strictly to verified boolean is_superuser === true", () => {
@@ -131,6 +151,8 @@ test("fails closed on null or malformed user and top-level permission payloads",
   assert.equal(hasAuthoritativePermissions({ is_superuser: false, permissions: "patients:read" }), false);
   assert.equal(hasAuthoritativePermissions({ is_superuser: false, permissions: null }), false);
   assert.equal(hasAuthoritativePermissions({ is_superuser: false, permissions: [123] }), false);
+  assert.equal(hasAuthoritativePermissions({ is_superuser: false, permissions: ["patients:read", null] }), false);
+  assert.equal(hasAuthoritativePermissions({ is_superuser: false, permissions: [["patients:read"]] }), false);
   assert.equal(hasAnyPermission({ is_superuser: false, permissions: ["patients:read"] }, []), false);
   assert.equal(hasAnyPermission({ is_superuser: false, permissions: ["patients:read"] }, ["*"]), false);
 });
