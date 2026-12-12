@@ -1,9 +1,9 @@
 export interface PermissionUserInput {
   is_superuser?: boolean;
-  permissions?: string[];
+  permissions?: Array<string | { code?: string }>;
   roles?: Array<{
     code?: string;
-    permissions?: Array<{ code?: string }>;
+    permissions?: Array<string | { code?: string }>;
   }>;
 }
 
@@ -12,6 +12,10 @@ export declare const SEEDED_BACKEND_ROLES: readonly string[];
 export declare function resolveSeededRoleKey(
   user: PermissionUserInput | null | undefined
 ): string;
+
+export declare function hasAuthoritativePermissions(
+  user: PermissionUserInput | null | undefined
+): boolean;
 
 export declare function extractEffectivePermissions(
   user: PermissionUserInput | null | undefined
