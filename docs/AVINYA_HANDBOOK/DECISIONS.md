@@ -46,7 +46,12 @@ Template:
 ### ADR-010 — Configurable shared pricing and tariff policies
 **Status:** Accepted product direction; detailed hospital policy values remain pending. Avinya HMS must provide a shared pricing/tariff capability in which each tenant's authorized administrators configure tariff plans, time windows, eligibility, scope, rule precedence, selection mode, concessions and approval authority. Support automatic selection, manual selection and automatic selection with authorized override. No hospital-specific rates, time periods, discount thresholds or approval hierarchy may be hardcoded. Published tariff versions and committed price/tax/discount snapshots are historically immutable. Pricing is a shared domain consumed by billing and clinical/operational workflows; domains must not duplicate calculations. See PRICING_AND_TARIFFS.md for the design contract and acceptance criteria. This decision does not approve any particular pilot tariff, discount threshold, tax treatment, payment gate or manual override role; those require hospital/product-owner configuration and approval.
 
+### ADR-011 — Canonical patient charge-event command
+**Status:** Proposed; product-owner and pilot-hospital approval required. Keep the existing Billing domain as the only patient charge-commit authority. Clinical/operational domains own source occurrences; Pricing owns immutable committed snapshots; Billing validates the source component and snapshot, enforces business uniqueness plus request idempotency, and atomically links the charge to existing invoice records during migration. Corrections are append-only. Do not introduce a parallel patient ledger or remove legacy writers until exhaustive caller revalidation, PostgreSQL acceptance evidence and a staged migration plan are approved. See CANONICAL_CHARGE_EVENT_API_CONTRACT.md. This proposal does not approve any workflow's tariff, tax, charge composition or payment gate.
+
 ## Pending decisions — do not guess
+- Pilot financial/charge policies listed in [Pilot Financial Policy Decision Register](PILOT_FINANCIAL_POLICY_DECISION_REGISTER.md) (FIN-001 through FIN-017). Each item remains pending until the named hospital/product approver records a decision.
+
 - Pilot hospital workflow list, roles, departments and branch count.
 - Hosting provider/region, network topology and support model.
 - Data migration scope and source-system quality.
