@@ -188,4 +188,60 @@ describe("httpClient Stage 0 gateway", () => {
 
     window.removeEventListener("avinya:forbidden", onForbidden);
   });
+
+  it("clears access session and fires exactly one session-expired event if retried request also returns 401", async () => {
+    setAccessToken("stale-token");
+    let expiredFired = 0;
+    const onExpired = () => {
+      expiredFired += 1;
+    };
+    window.addEventListener("avinya:session-expired", onExpired);
+
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify({ detail: "Expired" }), { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ access_token: "fresh-but-rejected" }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ detail: "Still unauthorized" }), { status: 401 }));
+
+    await expect(httpRequest("/api/patients")).rejects.toMatchObject({
+      status: 401,
+      isUnauthorized: true,
+    });
+    expect(getAccessToken()).toBeNull();
+    expect(expiredFired).toBe(1);
+
+    window.removeEventListener("avinya:session-expired", onExpired);
+  });
+
+  it("preserves refreshed valid session and dispatches avinya:forbidden when retried request returns 403", async () => {
+    setAccessToken("stale-token");
+    let expiredFired = 0;
+    let forbiddenDetail: { endpoint?: string; message?: string } | null = null;
+    const onExpired = () => {
+      expiredFired += 1;
+    };
+    const onForbidden = (ev: Event) => {
+      forbiddenDetail = (ev as CustomEvent<{ endpoint?: string; message?: string }>).detail;
+    };
+    window.addEventListener("avinya:session-expired", onExpired);
+    window.addEventListener("avinya:forbidden", onForbidden);
+
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify({ detail: "Expired" }), { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ access_token: "fresh-valid-token" }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ detail: "Forbidden resource" }), { status: 403 }));
+
+    await expect(httpRequest("/api/billing/invoices")).rejects.toMatchObject({
+      status: 403,
+      isForbidden: true,
+    });
+    expect(getAccessToken()).toBe("fresh-valid-token");
+    expect(expiredFired).toBe(0);
+    expect(forbiddenDetail).toMatchObject({
+      endpoint: "/api/billing/invoices",
+      message: "Forbidden resource",
+    });
+
+    window.removeEventListener("avinya:session-expired", onExpired);
+    window.removeEventListener("avinya:forbidden", onForbidden);
+  });
 });

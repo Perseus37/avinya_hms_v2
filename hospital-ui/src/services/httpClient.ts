@@ -205,6 +205,13 @@ async function parseSuccessOrThrow<T>(response: Response, endpoint: string): Pro
   return response.json() as Promise<T>;
 }
 
+function notifySessionExpired(): void {
+  clearAccessSession();
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("avinya:session-expired"));
+  }
+}
+
 export async function httpRequest<T>(endpoint: string, options: HttpRequestOptions = {}): Promise<T> {
   if (!isBrowserOnline()) {
     throw new ApiRequestError({
@@ -241,12 +248,12 @@ export async function httpRequest<T>(endpoint: string, options: HttpRequestOptio
     if (newToken) {
       headers["Authorization"] = `Bearer ${newToken}`;
       const retryRes = await executeFetch(url, { ...fetchOptions, headers });
+      if (retryRes.status === 401) {
+        notifySessionExpired();
+      }
       return parseSuccessOrThrow<T>(retryRes, endpoint);
     }
-    clearAccessSession();
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new CustomEvent("avinya:session-expired"));
-    }
+    notifySessionExpired();
   }
 
   return parseSuccessOrThrow<T>(response, endpoint);
