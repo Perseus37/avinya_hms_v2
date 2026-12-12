@@ -1,6 +1,6 @@
 # First-Pilot Execution Plan
 
-**Version:** 1.2.0 | **Target:** One small hospital, controlled pilot | **Availability assumption:** Product owner full-time, AI agents assisting.
+**Version:** 1.3.0 | **Target:** One small hospital, controlled pilot | **Availability assumption:** Product owner full-time, AI agents assisting.
 
 ## Delivery estimate
 Approximately 4–7 weeks focused engineering under favorable conditions; plan against 5–8 weeks as the safer range. This is not a guarantee. External clinical/security/privacy/legal/hospital reviews and partner work can extend it.
@@ -63,3 +63,21 @@ Status; task IDs/PRs; base/head SHAs; acceptance criteria; tests/results; blocke
 
 ## After pilot
 Prioritize hospital feedback; complete deferred P2s affecting operations; expand contracted integrations; reassess multi-hospital/residency/scale; commission independent penetration and legal/compliance reviews before wider commercialization; set HA/DR/support targets from measured usage and SLAs.
+
+
+## Frontend workflow redesign gate (before broad UI implementation)
+
+The frontend revamp on `ui-redesign/v1` must use WORKFLOW_ARCHITECTURE_AND_UX_SPEC.md as the proposed target and FIELD_VALIDATION_STANDARD.md plus CROSS_CUTTING_ENGINEERING_AND_WORKFLOW_STANDARDS.md as design constraints. The documentation branch remains separate; the UX agent reads it directly and must not merge/cherry-pick it merely to gain access.
+
+Required sequence:
+1. Inventory current routes, roles, API contracts and existing workflows from repository evidence.
+2. Map current and target end-to-end journeys; identify duplicate entry points, repeated fields, dead ends and hidden manual handoffs.
+3. Document actors, permissions, domain states, task ownership, policy gates, exception paths and API dependencies.
+4. Present proposed navigation/workspaces and representative patient intake/appointment/service-entry flow.
+5. Obtain product-owner review of the workflow model and representative prototype.
+6. Implement in bounded slices on `ui-redesign/v1`; no backend, migration, finance, tenancy, auth, CI or deployment changes.
+7. Validate role journeys, field errors, accessibility, interruption/retry states and truthful API integration. Clearly label unavailable APIs; do not fabricate success.
+
+The first implementation slice should prove the unified patient intake/appointment experience and its existing-patient/new-patient branches, using verified available contracts. Do not expand to all modules until reviewed.
+
+This is a frontend planning and design gate, not authorization to change backend contracts or activate hospital policy. Hospital-specific workflow and financial values remain subject to approval.
