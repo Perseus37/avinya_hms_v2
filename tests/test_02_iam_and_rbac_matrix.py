@@ -525,6 +525,10 @@ def test_dep_02a_existing_tenant_seed_upgrade_is_additive_and_idempotent(multi_t
                 if permission in role.permissions:
                     role.permissions.remove(permission)
         roles["ROLE_DOCTOR"].permissions.append(permissions["system:execute"])
+        # Simulate an older tenant that predates the Reception and Lab Tech templates.
+        db.delete(roles["ROLE_RECEPTION"])
+        db.delete(roles["ROLE_LAB_TECH"])
+        db.flush()
         db.commit()
 
         seed_universal_hospital_data(
