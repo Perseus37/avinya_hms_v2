@@ -1,6 +1,6 @@
 # Expanded Charge-Caller Revalidation
 
-**Document version:** 0.3.0  
+**Document version:** 0.4.0  
 **Review date:** 2026-12-12  
 **Status:** Focused repository revalidation; not an exhaustive dynamic call-graph proof.  
 **Implementation baseline:** `main` at `41614d24f31f3b7ece9623c910ee0155b3312ee8`.  
@@ -208,3 +208,10 @@ The NHCX adjudication callback route is protected by the application's `RequireP
 ### 8.9 Revalidation boundary
 
 The added checks narrow the known writer and integration inventory but do not prove repository-wide completeness. GitHub's code-search endpoint returned no usable symbol matches for this repository, so conclusions are based on the recorded tree and direct file reads. The remaining audit must include an offline whole-repository source scan or local clone-based search, all dynamic registrations, UI call chains and deployment/secret configuration. No code or migrations were changed.
+
+
+### 8.10 Existing payment-policy setting and remaining domain scan
+
+The tenant policy model `backend/domains/policies/models.py` contains `allow_unfinalized_interim_payments` with a default of `true`; the policy router exposes it as an optional setting. In the inspected Billing, OPD and diagnostics charge/payment paths, no call to a general payment-gate evaluator consuming this setting was found. Treat it as a stored/configurable flag, not evidence that any clinical action is currently gated. Its intended scope, default, migration compatibility and enforcement points require owner/hospital clarification.
+
+Additional domain source files inspected for financial writer references included audit, clinical observations, facility, federation, FHIR, identity, policies, quality, privacy, realtime, service operations and workforce. No additional direct `InvoiceLineItem`, `PaymentReceipt`, `PatientDeposit`, `RefundVoucher` or `ChargeCaptureEvent` writer was observed in those inspected files. The privacy retention service reads invoice dependencies to protect patient records from deletion; it is not a financial writer. This statement is limited to the files inspected and does not close the whole-repository/dynamic-call-graph gap.
