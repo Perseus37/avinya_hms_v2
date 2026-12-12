@@ -21,6 +21,84 @@ export const SEEDED_BACKEND_ROLES = Object.freeze([
  * `UserMeResponse` omits role-attached permission lists. Backend enforcement remains authoritative.
  */
 export const SEEDED_ROLE_FALLBACK_PERMISSIONS = Object.freeze({
+  // Mirrors backend/core/seed.py#L242-L244: ROLE_ADMIN includes all seeded permissions
+  // EXCEPT `break_glass:request`; only `is_superuser === true` holds wildcard bypass.
+  ROLE_ADMIN: [
+    "patients:read",
+    "patients:write",
+    "patients:delete",
+    "mdm:read",
+    "mdm:write",
+    "mdm:delete",
+    "opd:read",
+    "opd:write",
+    "opd:cancel",
+    "adt:read",
+    "adt:write",
+    "adt:discharge",
+    "wards:read",
+    "wards:write",
+    "wards:delete",
+    "diagnostics:read",
+    "diagnostics:write",
+    "diagnostics:verify",
+    "pharmacy:read",
+    "pharmacy:write",
+    "pharmacy:void",
+    "billing:read",
+    "billing:write",
+    "billing:reverse",
+    "config:write",
+    "iam:read",
+    "iam:write",
+    "iam:delete",
+    "procurement:read",
+    "procurement:write",
+    "procurement:approve",
+    "ambulance:read",
+    "ambulance:write",
+    "dietary:read",
+    "dietary:write",
+    "cssd:read",
+    "cssd:write",
+    "mortuary:read",
+    "mortuary:write",
+    "privacy:read",
+    "privacy:write",
+    "privacy:approve",
+    "hr:read",
+    "hr:write",
+    "hr:approve",
+    "hr:payroll",
+    "payroll:read",
+    "admin:write",
+    "analytics:read",
+    "auditor:read",
+    "billing:pay",
+    "billing:void",
+    "clinical:read",
+    "clinical:write",
+    "emr:read",
+    "emr:write",
+    "executive_bi:read",
+    "finance:approve",
+    "finance:pay",
+    "finance:write",
+    "insurance:read",
+    "insurance:write",
+    "integrations:read",
+    "integrations:write",
+    "ipd:read",
+    "ipd:write",
+    "nursing:read",
+    "nursing:write",
+    "pharmacy:dispense",
+    "service_ops:read",
+    "service_ops:write",
+    "surgery:write",
+    "system:admin",
+    "system:execute",
+  ],
   ROLE_DOCTOR: [
     "patients:read",
     "patients:write",
@@ -107,38 +185,32 @@ export function extractEffectivePermissions(user) {
   if (!user) return new Set();
   if (user.is_superuser) return new Set(["*"]);
 
-  const explicit = new Set();
+  const effective = new Set();
+
   if (Array.isArray(user.permissions)) {
     for (const p of user.permissions) {
-      if (typeof p === "string" && p.trim()) explicit.add(p.trim());
+      if (typeof p === "string" && p.trim()) effective.add(p.trim());
     }
   }
+
   for (const role of user.roles || []) {
-    if (Array.isArray(role?.permissions)) {
+    if (Array.isArray(role?.permissions) && role.permissions.length > 0) {
       for (const perm of role.permissions) {
-        if (perm?.code) explicit.add(String(perm.code).trim());
+        if (perm?.code) effective.add(String(perm.code).trim());
       }
+      continue;
+    }
+
+    // Per-role fallback strictly from verified `backend/core/seed.py` assignments
+    // when `/api/auth/me` omits permission arrays on a role.
+    const roleCode = (role?.code || "").trim().toUpperCase();
+    const fallbackPerms = SEEDED_ROLE_FALLBACK_PERMISSIONS[roleCode];
+    if (fallbackPerms) {
+      for (const permCode of fallbackPerms) effective.add(permCode);
     }
   }
 
-  if (explicit.size > 0) {
-    return explicit;
-  }
-
-  // Fallback strictly from verified `backend/core/seed.py` assignments.
-  const roleCodes = (user.roles || []).map((r) => (r?.code || "").trim().toUpperCase());
-  if (roleCodes.includes("ROLE_ADMIN")) {
-    return new Set(["*"]);
-  }
-
-  const derived = new Set();
-  for (const code of roleCodes) {
-    const perms = SEEDED_ROLE_FALLBACK_PERMISSIONS[code];
-    if (perms) {
-      for (const p of perms) derived.add(p);
-    }
-  }
-  return derived;
+  return effective;
 }
 
 export function hasAnyPermission(user, requiredCodes) {

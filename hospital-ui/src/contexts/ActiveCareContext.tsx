@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 /**
  * Authoritative identifier-only navigation context.
@@ -77,6 +77,15 @@ export const ActiveCareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const clearCareContext = useCallback(() => {
     setIds(EMPTY_CARE_IDS);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleSessionExpired = () => {
+      setIds(EMPTY_CARE_IDS);
+    };
+    window.addEventListener("avinya:session-expired", handleSessionExpired);
+    return () => window.removeEventListener("avinya:session-expired", handleSessionExpired);
   }, []);
 
   const value = useMemo<ActiveCareContextValue>(

@@ -42,3 +42,26 @@ test("enforces read-only auditor and mirrors backend seed fallback accurately", 
   assert.equal(hasAnyPermission(auditor, ["billing:write"]), false);
   assert.equal(extractEffectivePermissions(auditor).has("payroll:read"), false);
 });
+
+test("excludes break_glass:request from non-superuser ROLE_ADMIN matching seed.py", () => {
+  const nonSuperAdmin = { is_superuser: false, roles: [{ code: "ROLE_ADMIN" }] };
+  assert.equal(hasAnyPermission(nonSuperAdmin, ["admin:write"]), true);
+  assert.equal(hasAnyPermission(nonSuperAdmin, ["patients:write"]), true);
+  assert.equal(hasAnyPermission(nonSuperAdmin, ["break_glass:request"]), false);
+
+  const superAdmin = { is_superuser: true, roles: [{ code: "ROLE_ADMIN" }] };
+  assert.equal(hasAnyPermission(superAdmin, ["break_glass:request"]), true);
+});
+
+test("merges per-role explicit permissions with seeded fallback for other assigned roles", () => {
+  const hybridUser = {
+    is_superuser: false,
+    roles: [
+      { code: "ROLE_DOCTOR" },
+      { code: "CUSTOM_LAB_ASSIST", permissions: [{ code: "diagnostics:verify" }] },
+    ],
+  };
+  assert.equal(hasAnyPermission(hybridUser, ["opd:write"]), true);
+  assert.equal(hasAnyPermission(hybridUser, ["diagnostics:verify"]), true);
+  assert.equal(hasAnyPermission(hybridUser, ["billing:write"]), false);
+});

@@ -123,7 +123,7 @@ export function validateEmail(rawEmail, options = {}) {
       ? { ok: false, value: "", error: "Email address is required." }
       : { ok: true, value: "", error: null };
   }
-  if (trimmed.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+  if (trimmed.length > 254 || trimmed.includes("..") || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
     return {
       ok: false,
       value: trimmed,
@@ -142,6 +142,17 @@ export function validateDobOrAge({ dobDate, ageYears }, referenceDate = new Date
   const currentYear = referenceDate.getUTCFullYear();
 
   const cleanDob = typeof dobDate === "string" ? dobDate.trim() : "";
+  const cleanAge = ageYears === undefined || ageYears === null ? "" : String(ageYears).trim();
+
+  if (cleanDob && cleanAge) {
+    return {
+      ok: false,
+      dobIso: null,
+      dobPrecision: null,
+      error: "Provide either exact Date of Birth or estimated Age in years, not both.",
+    };
+  }
+
   if (cleanDob) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDob)) {
       return { ok: false, dobIso: null, dobPrecision: null, error: "Use YYYY-MM-DD date format." };
@@ -165,7 +176,6 @@ export function validateDobOrAge({ dobDate, ageYears }, referenceDate = new Date
     };
   }
 
-  const cleanAge = ageYears === undefined || ageYears === null ? "" : String(ageYears).trim();
   if (!cleanAge) {
     return {
       ok: false,

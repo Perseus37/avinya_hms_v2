@@ -1,14 +1,24 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiRequestError, httpRequest, setAccessToken, clearAccessSession } from "../../src/services/httpClient";
+import {
+  ApiRequestError,
+  STORAGE_KEYS,
+  clearAccessSession,
+  getAccessToken,
+  getTenantRoutingHint,
+  httpRequest,
+  setAccessToken,
+} from "../../src/services/httpClient";
 
 describe("httpClient Stage 0 gateway", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     clearAccessSession();
+    localStorage.removeItem(STORAGE_KEYS.TENANT_SLUG);
   });
 
-  it("injects Authorization, routing hint, and Idempotency-Key headers", async () => {
+  it("injects Authorization, sanitized routing hint, and Idempotency-Key headers", async () => {
     setAccessToken("jwt-demo-token");
+    localStorage.setItem(STORAGE_KEYS.TENANT_SLUG, "city-general");
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ ok: true }), { status: 200 })
     );
@@ -23,31 +33,122 @@ describe("httpClient Stage 0 gateway", () => {
     const [, init] = fetchSpy.mock.calls[0];
     const headers = init?.headers as Record<string, string>;
     expect(headers["Authorization"]).toBe("Bearer jwt-demo-token");
-    expect(headers["X-Hospital-Subdomain"]).toBe("default");
+    expect(headers["X-Hospital-Subdomain"]).toBe("city-general");
     expect(headers["Idempotency-Key"]).toBe("11111111-2222-4333-8444-555555555555");
   });
 
-  it("preserves structured FastAPI 422 fieldErrors cleanly", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          detail: [{ loc: ["body", "pincode"], msg: "Pincode must be 6 digits", type: "value_error" }],
-        }),
-        { status: 422 }
-      )
+  it("sanitizes invalid stored tenant slugs to default", () => {
+    localStorage.setItem(STORAGE_KEYS.TENANT_SLUG, "bad slug/..!");
+    expect(getTenantRoutingHint()).toBe("default");
+  });
+
+  it("omits forced JSON Content-Type for FormData uploads", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ uploaded: true }), { status: 200 })
     );
+    const form = new FormData();
+    form.append("file", new Blob(["hello"], { type: "text/plain" }), "note.txt");
 
-    let caught: unknown;
-    try {
-      await httpRequest("/api/patients", { method: "POST" });
-    } catch (err) {
-      caught = err;
-    }
+    await httpRequest("/api/documents", { method: "POST", body: form });
+    const [, init] = fetchSpy.mock.calls[0];
+    const headers = init?.headers as Record<string, string>;
+    expect(headers["Content-Type"]).toBeUndefined();
+  });
 
-    expect(caught).toBeInstanceOf(ApiRequestError);
-    const apiErr = caught as ApiRequestError;
-    expect(apiErr.isValidation).toBe(true);
-    expect(apiErr.fieldErrors.pincode).toBe("Pincode must be 6 digits");
+  it("preserves structured FastAPI 422 fieldErrors and 409/403 HTTP flags", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            detail: [{ loc: ["body", "pincode"], msg: "Pincode must be 6 digits", type: "value_error" }],
+          }),
+          { status: 422 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ detail: "Duplicate ABHA number" }), { status: 409 })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ detail: "Permission denied" }), { status: 403 })
+      );
+
+    await expect(httpRequest("/api/patients", { method: "POST" })).rejects.toMatchObject({
+      isValidation: true,
+      fieldErrors: { pincode: "Pincode must be 6 digits" },
+    });
+    await expect(httpRequest("/api/patients", { method: "POST" })).rejects.toMatchObject({
+      isConflict: true,
+      status: 409,
+    });
+    await expect(httpRequest("/api/admin/policies")).rejects.toMatchObject({
+      isForbidden: true,
+      status: 403,
+    });
+  });
+
+  it("refreshes 401 once across concurrent requests and handles 204 retry cleanly", async () => {
+    setAccessToken("expired-token");
+    let refreshCalls = 0;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/auth/session/refresh") {
+        refreshCalls += 1;
+        return new Response(JSON.stringify({ access_token: "fresh-token" }), { status: 200 });
+      }
+      if (url === "/api/patients/1") {
+        // First hit fails 401, retry after refresh succeeds 200
+        if (refreshCalls === 0) return new Response(null, { status: 401 });
+        return new Response(JSON.stringify({ id: 1 }), { status: 200 });
+      }
+      if (url === "/api/opd/appointments/9") {
+        if (refreshCalls === 0) return new Response(null, { status: 401 });
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected URL ${url}`);
+    });
+
+    const [p1, deleted] = await Promise.all([
+      httpRequest<{ id: number }>("/api/patients/1"),
+      httpRequest<void>("/api/opd/appointments/9", { method: "DELETE" }),
+    ]);
+
+    expect(refreshCalls).toBe(1);
+    expect(p1.id).toBe(1);
+    expect(deleted).toBeUndefined();
+    expect(getAccessToken()).toBe("fresh-token");
+  });
+
+  it("wraps retry network failures into ApiRequestError with isOffline=true", async () => {
+    setAccessToken("old-token");
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ access_token: "fresh-token" }), { status: 200 }))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+    await expect(httpRequest("/api/patients")).rejects.toMatchObject({
+      isOffline: true,
+      status: 0,
+    });
+  });
+
+  it("clears session and emits avinya:session-expired when refresh fails", async () => {
+    setAccessToken("expired-token");
+    let expiredFired = 0;
+    const onExpired = () => {
+      expiredFired += 1;
+    };
+    window.addEventListener("avinya:session-expired", onExpired);
+
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify({ detail: "Expired" }), { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ detail: "Refresh denied" }), { status: 401 }));
+
+    await expect(httpRequest("/api/patients")).rejects.toBeInstanceOf(ApiRequestError);
+    expect(getAccessToken()).toBeNull();
+    expect(expiredFired).toBe(1);
+
+    window.removeEventListener("avinya:session-expired", onExpired);
   });
 
   it("fails closed when browser reports offline without making fetch call", async () => {

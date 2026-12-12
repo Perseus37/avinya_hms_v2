@@ -54,9 +54,10 @@ test("validatePincode and validateAbhaNumber enforce strict digit formats", () =
   assert.equal(validateAbhaNumber("12-345").ok, false);
   assert.equal(validateEmail("doc@hospital.org").ok, true);
   assert.equal(validateEmail("not-an-email").ok, false);
+  assert.equal(validateEmail("a..b@hospital.org").ok, false);
 });
 
-test("validateDobOrAge distinguishes EXACT DOB vs ESTIMATED_YEAR and blocks invalid ranges", () => {
+test("validateDobOrAge distinguishes EXACT DOB vs ESTIMATED_YEAR and blocks conflicts or invalid ranges", () => {
   const ref = new Date("2026-12-12T00:00:00Z");
 
   assert.deepEqual(validateDobOrAge({ dobDate: "1994-05-18" }, ref), {
@@ -73,6 +74,7 @@ test("validateDobOrAge distinguishes EXACT DOB vs ESTIMATED_YEAR and blocks inva
     error: null,
   });
 
+  assert.equal(validateDobOrAge({ dobDate: "1994-05-18", ageYears: "20" }, ref).ok, false);
   assert.equal(validateDobOrAge({ dobDate: "2027-01-01" }, ref).ok, false);
   assert.equal(validateDobOrAge({ dobDate: "2023-02-29" }, ref).ok, false);
   assert.equal(validateDobOrAge({ ageYears: "126" }, ref).ok, false);

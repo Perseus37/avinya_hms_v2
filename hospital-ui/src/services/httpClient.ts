@@ -56,17 +56,24 @@ export class ApiRequestError extends Error {
   }
 }
 
+const TENANT_SLUG_REGEX = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+export function sanitizeTenantSlug(raw: string | null | undefined): string {
+  const normalized = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  return TENANT_SLUG_REGEX.test(normalized) ? normalized : "default";
+}
+
 export function getTenantRoutingHint(): string {
   if (typeof window === "undefined") return "default";
   const host = window.location.hostname.toLowerCase();
   const parts = host.split(".");
   if (parts.length >= 2 && parts[parts.length - 1] === "localhost" && parts[0] !== "localhost" && parts[0] !== "www") {
-    return parts[0];
+    return sanitizeTenantSlug(parts[0]);
   }
   if (parts.length >= 3 && parts[0] !== "www") {
-    return parts[0];
+    return sanitizeTenantSlug(parts[0]);
   }
-  return localStorage.getItem(STORAGE_KEYS.TENANT_SLUG) || "default";
+  return sanitizeTenantSlug(localStorage.getItem(STORAGE_KEYS.TENANT_SLUG));
 }
 
 export function getAccessToken(): string | null {
@@ -164,6 +171,31 @@ async function toApiError(response: Response): Promise<ApiRequestError> {
   });
 }
 
+async function executeFetch(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (err) {
+    throw new ApiRequestError({
+      status: 0,
+      message:
+        err instanceof Error && err.message
+          ? `Network error: ${err.message}`
+          : "Network request failed while reaching Avinya API.",
+      isOffline: true,
+    });
+  }
+}
+
+async function parseSuccessOrThrow<T>(response: Response): Promise<T> {
+  if (!response.ok) {
+    throw await toApiError(response);
+  }
+  if (response.status === 204) {
+    return undefined as T;
+  }
+  return response.json() as Promise<T>;
+}
+
 export async function httpRequest<T>(endpoint: string, options: HttpRequestOptions = {}): Promise<T> {
   if (!isBrowserOnline()) {
     throw new ApiRequestError({
@@ -176,9 +208,10 @@ export async function httpRequest<T>(endpoint: string, options: HttpRequestOptio
   const token = getAccessToken();
   const tenantHint = getTenantRoutingHint();
   const url = buildUrlWithParams(endpoint, options.params);
+  const isFormDataBody = typeof FormData !== "undefined" && options.body instanceof FormData;
 
   const headers: Record<string, string> = {
-    "Content-Type": "application/json",
+    ...(isFormDataBody ? {} : { "Content-Type": "application/json" }),
     "X-Hospital-Subdomain": tenantHint,
     ...(options.headers as Record<string, string>),
   };
@@ -192,29 +225,14 @@ export async function httpRequest<T>(endpoint: string, options: HttpRequestOptio
 
   const { params: _ignoredParams, idempotencyKey: _ignoredKey, ...fetchOptions } = options;
 
-  let response: Response;
-  try {
-    response = await fetch(url, { ...fetchOptions, headers });
-  } catch (err) {
-    throw new ApiRequestError({
-      status: 0,
-      message:
-        err instanceof Error && err.message
-          ? `Network error: ${err.message}`
-          : "Network request failed while reaching Avinya API.",
-      isOffline: true,
-    });
-  }
+  const response = await executeFetch(url, { ...fetchOptions, headers });
 
   if (response.status === 401 && token && !endpoint.includes("/auth/")) {
     const newToken = await refreshAccessTokenOnce(token, tenantHint);
     if (newToken) {
       headers["Authorization"] = `Bearer ${newToken}`;
-      const retryRes = await fetch(url, { ...fetchOptions, headers });
-      if (!retryRes.ok) {
-        throw await toApiError(retryRes);
-      }
-      return retryRes.json() as Promise<T>;
+      const retryRes = await executeFetch(url, { ...fetchOptions, headers });
+      return parseSuccessOrThrow<T>(retryRes);
     }
     clearAccessSession();
     if (typeof window !== "undefined") {
@@ -222,13 +240,5 @@ export async function httpRequest<T>(endpoint: string, options: HttpRequestOptio
     }
   }
 
-  if (!response.ok) {
-    throw await toApiError(response);
-  }
-
-  if (response.status === 204) {
-    return undefined as T;
-  }
-
-  return response.json() as Promise<T>;
+  return parseSuccessOrThrow<T>(response);
 }

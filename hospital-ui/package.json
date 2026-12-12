@@ -10,7 +10,7 @@
     "test:components": "vitest run",
     "test:all": "npm test && npm run test:components",
     "preview": "vite preview --host 0.0.0.0 --port 4174",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit"
   },
   "dependencies": {
     "clsx": "^2.1.1",

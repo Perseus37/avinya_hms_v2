@@ -42,4 +42,24 @@ describe("ActiveCareContext", () => {
     expect(result.current.patientId).toBeNull();
     expect(result.current.encounterId).toBeNull();
   });
+
+  it("clears all care identifiers when avinya:session-expired is dispatched", () => {
+    const { result } = renderHook(() => useActiveCare(), { wrapper });
+
+    act(() => {
+      result.current.bindPatient(303, "OPD");
+      result.current.setCareLinks({ appointmentId: 12, encounterId: 44, linkedPriorEncounterId: 10 });
+    });
+    expect(result.current.patientId).toBe(303);
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent("avinya:session-expired"));
+    });
+
+    expect(result.current.patientId).toBeNull();
+    expect(result.current.appointmentId).toBeNull();
+    expect(result.current.encounterId).toBeNull();
+    expect(result.current.linkedPriorEncounterId).toBeNull();
+    expect(result.current.entryPathway).toBeNull();
+  });
 });
