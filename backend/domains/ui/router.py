@@ -1220,7 +1220,7 @@ def close_cashier_shift(
 @router.get(
     "/opd/queue-summary",
     response_model=OPDQueueSummaryResponse,
-    dependencies=[Depends(RequirePermission("encounters:read"))],
+    dependencies=[Depends(RequirePermission("opd:read"))],
 )
 def get_opd_queue_summary(
     queue_date: Optional[date] = None,
@@ -1304,7 +1304,7 @@ def get_opd_queue_summary(
 @router.get(
     "/admissions/discharge-pipeline",
     response_model=List[DischargePipelineItem],
-    dependencies=[Depends(RequirePermission("admissions:read"))],
+    dependencies=[Depends(RequirePermission("adt:read"))],
     openapi_extra={"x-privacy-data-use-point": "adt.admissions.search"},
 )
 def get_discharge_pipeline(
