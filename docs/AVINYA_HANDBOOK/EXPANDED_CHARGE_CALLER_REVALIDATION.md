@@ -45,7 +45,7 @@ Implications:
 
 **Proposed priority:** CHG-015 — migrate patient ward indent issue to canonical component posting; separate acquisition valuation from patient sale tariff; test concurrent issue, response-loss replay, partial issue, return and invoice reconciliation. This is a proposed engineering priority, not a production-impact determination.
 
-The patient-indent return path also creates append-only `PatientIndentReturnEvent`/stock provenance records and updates issue allocations/stock. Revalidate its exact invoice-credit linkage and financial treatment together with the hospital-approved return policy before migration; do not infer that restoring stock alone reverses a patient receivable or creates a refund.
+The patient-indent return path was inspected further. It requires the original issue allocation and, when an encounter invoice exists, the original linked invoice line. It currently requires a DRAFT invoice; if the invoice is no longer DRAFT it returns a conflict and directs staff to a credit-note/refund workflow. For a successful draft return it appends `PatientIndentReturnEvent`, restores stock, decrements issued quantity and reduces the exact original invoice line; a fully returned line is retained as a zero-value `RETURNED:` audit trace. This is stronger source-line provenance than a description-only lookup, but it is not a general issued-invoice credit/refund implementation. The event and stock/invoice changes commit in the route transaction. Do not infer that restoring stock alone reverses a patient receivable or creates a refund.
 
 ## 3. Finance and procurement separation
 
