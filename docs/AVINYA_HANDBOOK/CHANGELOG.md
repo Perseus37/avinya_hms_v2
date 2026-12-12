@@ -1,5 +1,11 @@
 # Handbook Changelog
 
+## 1.12.0 — 2026-12-12
+- Add a pilot financial/charge-policy decision register (FIN-001–FIN-017) covering workflow scope, IPD occupancy, surgery, diagnostics, pharmacy, blood bank, OPD/lab gates, deposits, discounts, GST, refunds, payer and downtime.
+- Distinguish accepted architecture guardrails from pending hospital finance/clinical/legal policy choices; include approver ownership and implementation gates.
+- Record ADR-011 as a proposed canonical patient charge-event command, subject to owner/hospital approval.
+
+
 ## 1.11.0 — 2026-12-12
 - Expand charge-caller review across repository tree, Finance AP, Procurement, patient ward indents, integrations, workers and reporting.
 - Identify patient ward indent issue as an additional direct pharmacy invoice writer using inventory batch unit price and lacking an explicit request idempotency key.
