@@ -1,5 +1,13 @@
 # Handbook Changelog
 
+## 1.14.0 — 2026-12-12
+- Verify root and versioned API router registration for Billing, Insurance and NHCX surfaces.
+- Inspect the built-in worker task registry and distinguish read-only reports/analytics consumers from financial writers.
+- Review payment SDK/dependency and environment configuration: Stripe is present for control-plane SaaS subscription billing; patient payment-provider integration remains unverified.
+- Record the NHCX callback's application permission boundary and require verification of partner signature/gateway trust at deployment before external callback use.
+- Explicitly preserve the audit limitation: no exhaustive dynamic call graph or deployment configuration proof.
+
+
 ## 1.13.0 — 2026-12-12
 - Extend patient financial writer audit to include Billing manual line entry, ordinary receipt posting, separate insurance settlement and NHCX SETTLED callback writers.
 - Record that NHCX approval/adjudication is distinct from settlement and that exact settlement replay is handled separately from the ordinary insurance route.
