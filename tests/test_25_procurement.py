@@ -1761,12 +1761,20 @@ def test_supplier_credit_allocation_respects_credit_and_invoice_balances():
 def test_existing_tenant_seed_grants_new_finance_read_to_billing_role():
     from types import SimpleNamespace
     from backend.core.seed import GRANULAR_PERMISSIONS, seed_universal_hospital_data
-    from backend.domains.identity.models import Permission, Role, User
+    from backend.domains.identity.models import Role, User
 
     permissions = [SimpleNamespace(code=code) for code, _desc, _module in GRANULAR_PERMISSIONS]
     admin_role = SimpleNamespace(permissions=[])
+    doctor_role = SimpleNamespace(permissions=[])
+    nurse_role = SimpleNamespace(permissions=[])
+    auditor_role = SimpleNamespace(permissions=[])
+    reception_role = SimpleNamespace(permissions=[])
+    lab_tech_role = SimpleNamespace(permissions=[])
     billing_role = SimpleNamespace(permissions=[])
-    role_results = iter([admin_role, billing_role])
+    role_results = iter([
+        admin_role, doctor_role, nurse_role, auditor_role,
+        reception_role, lab_tech_role, billing_role,
+    ])
 
     class Query:
         def __init__(self, entity):
@@ -1797,11 +1805,14 @@ def test_existing_tenant_seed_grants_new_finance_read_to_billing_role():
     ) is False
 
     permission_map = {permission.code: permission for permission in permissions}
+    assert permission_map["config:read"] in admin_role.permissions
     assert permission_map["config:write"] in admin_role.permissions
+    assert permission_map["clinical:read"] in doctor_role.permissions
+    assert permission_map["nursing:read"] in nurse_role.permissions
+    assert permission_map["nursing:write"] in nurse_role.permissions
+    assert permission_map["config:read"] in auditor_role.permissions
     assert permission_map["finance:read"] in billing_role.permissions
     assert db.committed is True
-
-
 def test_purchase_return_rejects_duplicate_grn_item_lines(client, superuser_headers):
     response = client.post(
         "/v1/api/procurement/returns",

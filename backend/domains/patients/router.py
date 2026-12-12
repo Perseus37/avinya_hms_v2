@@ -42,7 +42,7 @@ router = APIRouter(prefix="/api/patients", tags=["Master Patient Index (MPI)"])
 @router.get("/pincode-suggestions", response_model=PatientPincodeSuggestionsResponse)
 def suggest_patient_location_by_pincode(
     pincode: str = Query(..., min_length=6, max_length=6, pattern=r"^[0-9]{6}$"),
-    _: User = Depends(RequirePermission("patients:register")),
+    _: User = Depends(RequirePermission("patients:register", "patients:write")),
 ):
     """Returns postal office and locality suggestions for a six-digit PIN code."""
     try:
@@ -96,7 +96,7 @@ def register_patient(
     request: Request,
     db: Session = Depends(get_db),
     control_db: Session = Depends(get_control_db),
-    current_user: User = Depends(RequirePermission("patients:register")),
+    current_user: User = Depends(RequirePermission("patients:register", "patients:write")),
 ):
     """Registers a patient locally AND automatically publishes a pointer to the Central Discovery Index."""
     tenant = resolve_tenant_context(request)
