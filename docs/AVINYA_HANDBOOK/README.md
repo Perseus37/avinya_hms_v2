@@ -1,6 +1,6 @@
 # Avinya HMS — Project Handbook
 
-**Handbook version:** 1.10.0 | **Status:** Proposed baseline, pending review and merge | **First release:** Controlled pilot at one small hospital
+**Handbook version:** 1.11.0 | **Status:** Proposed baseline, pending review and merge | **First release:** Controlled pilot at one small hospital
 
 This handbook is the durable source of truth for product intent, architecture constraints, engineering rules, delivery status and handover. Read it before making changes.
 
@@ -20,7 +20,8 @@ This handbook is the durable source of truth for product intent, architecture co
 13. [Canonical billing architecture and migration plan](CANONICAL_BILLING_ARCHITECTURE_AND_MIGRATION.md)
 14. [Charge event and caller inventory](CHARGE_EVENT_AND_CALLER_INVENTORY.md)
 15. [Canonical charge-event API contract](CANONICAL_CHARGE_EVENT_API_CONTRACT.md)
-16. [Architecture diagrams](DIAGRAMS.md)
+16. [Expanded charge-caller revalidation](EXPANDED_CHARGE_CALLER_REVALIDATION.md)
+17. [Architecture diagrams](DIAGRAMS.md)
 
 ## Current authoritative records
 - Code reality: the checked-out target branch and its tests. Planned features are not implemented features.
