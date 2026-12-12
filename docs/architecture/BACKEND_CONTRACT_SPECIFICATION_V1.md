@@ -8,6 +8,21 @@
 
 This document defines the intended backend contracts and acceptance criteria for the Unified Intake and Patient 360 workstream. Endpoint paths and payloads below are proposals unless explicitly marked as existing. They must be reconciled against the current implementation before coding.
 
+## 0.1 API route exposure and compatibility convention
+
+The current application registers the domain routers on both the root ASGI app and the versioned `v1_app`, then mounts `v1_app` at `/v1`. Therefore, current router paths are exposed in both forms: `/api/...` and `/v1/api/...`. In this document, proposed paths use the router-local `/api/...` form; this does not mean the `/v1` mount should be added to each router prefix. Before implementation, inspect actual router registration and preserve the existing compatibility surface unless a separately approved API-versioning decision changes it. New clients should use the versioned `/v1/api/...` surface; legacy callers on `/api/...` must not be broken as part of DEP-02–07.
+
+## 0.2 Source-reconciled baseline notes
+
+The following are verified against the current `main` branch and are baseline facts, not proposed future behavior:
+
+- Patient create, update and response schemas currently represent `date_of_birth` as a Python `datetime`. Moving to date-only DOB is a deliberate contract and persistence migration; implementation must define legacy timestamp interpretation, data migration, request/response compatibility, validation and rollback before changing the field. Do not silently truncate timestamps or shift dates through timezone conversion.
+- The current hospital policy router is mounted at `/api/admin/policies` (also exposed under `/v1/api/admin/policies`) and reads/writes a `HospitalPolicySetting` record. It is not the proposed visit or payment evaluator. The new evaluation contracts must be separate from administrative policy CRUD and must not expose policy mutation to ordinary workflow callers.
+- Current `AppointmentCreate` accepts patient, doctor, department, appointment time and reason; it does not carry visit classification, a visit-evaluation reference or encounter linkage. The appointment extension in DEP-07 is therefore a new contract, not a description of current behavior.
+- Current admission creation requires an already-active IPD `PatientEncounter`; the caller first creates the encounter and then creates the admission. A direct-IPD workflow means it must not require an OPD appointment. If encounter creation and admission are presented as one user action, the backend must define an atomic orchestration/rollback boundary and idempotent replay semantics for that composite operation.
+- Current invoice-payment handling accepts an optional `Idempotency-Key`, uses `transaction_reference` or that key as a receipt reference, and returns an existing receipt when the same invoice/reference is found. It does not implement the full persisted key + canonical payload fingerprint + mismatch-conflict contract defined here. It is a compatibility baseline to strengthen, not a reference implementation that already satisfies DEP-06.
+
+
 ## 1. Architectural invariants
 
 1. **Tenant isolation:** Retain DB-per-tenant. Do not migrate to schema-per-tenant without a separately approved ADR.
@@ -204,7 +219,7 @@ Prevent duplicate workflow resources and financial side effects caused by retrie
 - `POST /api/adt/admissions`
 - `POST /api/diagnostics/orders`
 - `POST /api/pharmacy/prescriptions`
-- Existing invoice payment mutation (retain and verify its current behavior).
+- Existing invoice payment mutation (preserve compatibility while replacing its limited reference-based duplicate check with the full persisted idempotency contract).
 
 This is an initial inventory, not a claim that other mutation endpoints do not need protection. Before implementation, inventory all workflow mutations and classify those requiring idempotency.
 
@@ -228,7 +243,7 @@ This is an initial inventory, not a claim that other mutation endpoints do not n
 4. Transaction rollback and crash/recovery behavior are tested.
 5. Idempotency keys cannot collide across tenant/operation scopes.
 6. Retention and expired-key semantics are documented and tested.
-7. Existing billing payment idempotency remains correct for retries and does not duplicate settlement.
+7. Existing billing payment behavior remains backward-compatible while the limited invoice/reference duplicate check is upgraded to durable key + request-fingerprint semantics; tests cover same-key replay, payload mismatch, concurrent retries and no duplicate settlement.
 8. Authorization and tenant/branch checks run on replays.
 
 ## 7. DEP-07 — Appointment, encounter and patient timeline lineage
