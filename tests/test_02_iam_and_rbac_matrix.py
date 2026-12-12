@@ -2,7 +2,7 @@ import jwt
 import pytest
 from pydantic import ValidationError
 from backend.core.config import settings
-from backend.domains.identity.schemas import UserCreate
+from backend.domains.identity.schemas import AuthMeResponse, UserCreate
 
 
 def test_01_login_mints_tenant_scoped_jwt(client, multi_tenant_env):
