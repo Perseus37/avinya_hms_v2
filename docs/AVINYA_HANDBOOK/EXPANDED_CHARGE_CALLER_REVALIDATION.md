@@ -1,6 +1,6 @@
 # Expanded Charge-Caller Revalidation
 
-**Document version:** 0.4.0  
+**Document version:** 0.5.0  
 **Review date:** 2026-12-12  
 **Status:** Focused repository revalidation; not an exhaustive dynamic call-graph proof.  
 **Implementation baseline:** `main` at `41614d24f31f3b7ece9623c910ee0155b3312ee8`.  
@@ -215,3 +215,35 @@ The added checks narrow the known writer and integration inventory but do not pr
 The tenant policy model `backend/domains/policies/models.py` contains `allow_unfinalized_interim_payments` with a default of `true`; the policy router exposes it as an optional setting. In the inspected Billing, OPD and diagnostics charge/payment paths, no call to a general payment-gate evaluator consuming this setting was found. Treat it as a stored/configurable flag, not evidence that any clinical action is currently gated. Its intended scope, default, migration compatibility and enforcement points require owner/hospital clarification.
 
 Additional domain source files inspected for financial writer references included audit, clinical observations, facility, federation, FHIR, identity, policies, quality, privacy, realtime, service operations and workforce. No additional direct `InvoiceLineItem`, `PaymentReceipt`, `PatientDeposit`, `RefundVoucher` or `ChargeCaptureEvent` writer was observed in those inspected files. The privacy retention service reads invoice dependencies to protect patient records from deletion; it is not a financial writer. This statement is limited to the files inspected and does not close the whole-repository/dynamic-call-graph gap.
+
+
+### 8.11 Existing regression-test evidence and uncovered replay cases
+
+Focused tests inspected at baseline `41614d24f31f3b7ece9623c910ee0155b3312ee8`:
+
+- `tests/test_06_pharmacy_and_billing.py::test_10_idempotent_payment_prevents_double_charging` proves that an ordinary Billing payment with the same `Idempotency-Key` and identical amount/method returns the original receipt and leaves the aggregate unchanged. It does not test reuse of the same key with a different amount or method, simultaneous requests, missing key/reference, or a payload reference that overrides the header key.
+- `tests/test_51_abdm_and_nhcx_gateways.py::test_nhcx_claim_bundle_submission_and_adjudication_callback` proves APPROVED adjudication does not create a receipt, a SETTLED callback posts one receipt, exact redelivery returns the same response, and a late settlement cannot revive a VOID invoice. The service also rejects a conflicting amount/UTR after a claim is settled. The test does not currently assert that conflicting replay case or concurrent duplicate callback delivery.
+- `tests/test_09_insurance_and_auto_billing.py` proves the separate insurer settlement path and patient co-pay sequence, but does not establish a shared receipt-command implementation between insurer settlement, NHCX and ordinary Billing.
+- The same insurance test file proves deposit creation, invoice application, unused-deposit refund, cross-patient application rejection and exhausted-deposit reuse. It does not establish request idempotency for deposit creation/application/refund, exact encounter/obligation allocation, concurrent retries or an immutable deposit movement ledger.
+- `tests/test_25_procurement.py` covers patient ward-indent issue allocation and exact draft-line return, plus rejection after finalization. It does not prove issue-command idempotency after response loss or a general finalized-invoice credit/refund path.
+- `tests/test_50_rcm_charge_master_and_tariffs.py` proves duplicate RCM `source_reference` rejection and midnight-census duplicate prevention for the tested scenarios. It does not establish all direct writer paths share that event identity contract.
+
+#### Additional ordinary Billing idempotency weakness to preserve as a concrete migration requirement
+
+The inspected `record_payment` handler looks up an existing receipt by `(invoice_id, effective_ref)` and returns it without comparing the new request's amount or payment method. `effective_ref` is `payload.transaction_reference or Idempotency-Key`, so a supplied payload transaction reference overrides the header key. Consequently:
+- Exact replay is covered by a test.
+- Same key/reference with a changed amount or method is not shown to produce a conflict; current code can return the earlier receipt as if the changed request had succeeded.
+- Header-key and provider/business transaction identity are conflated into one reference field.
+- Missing reference/key requests do not have request-level replay protection.
+- The ordinary endpoint's duplicate response does not establish a persisted request fingerprint or original-response replay contract.
+
+Required acceptance tests: same key + same payload replays; same key + changed amount/method conflicts; same provider transaction + changed invoice conflicts; absent key behavior is explicit; concurrent same-key calls create one receipt; transaction rollback leaves neither receipt nor aggregate drift; insurer and NHCX posting use the same Billing command while preserving source provenance.
+
+#### Migration observations
+
+- Migration `d4e6f8b0c293_rcm_charge_capture_events.py` defines `ChargeCaptureEvent.invoice_id` with `ON DELETE CASCADE` and its optional invoice-line link with `ON DELETE SET NULL`. This matches the previously recorded concern: deleting an invoice can cascade-delete the event, and deleting a line can erase its direct line linkage. Confirm retention and correction policy before changing constraints.
+- Migration `e8a4c1d7f620_patient_indent_issue_provenance.py` uses `ON DELETE RESTRICT` for the issue-allocation invoice-line relationship, preserving stronger provenance for that workflow.
+- Migration `e5f7a9c1b384_abdm_and_nhcx_gateways.py` gives the NHCX transaction ID a unique constraint, but the callback replay contract remains separate from uniqueness of the gateway log.
+- The inspected schema migrations add GST breakdown and financial provenance structures; they do not by themselves prove application-level transaction/idempotency guarantees.
+
+**Scope:** These are test and migration inspections, not a test execution. No tests were run and no application code or schema changed.
