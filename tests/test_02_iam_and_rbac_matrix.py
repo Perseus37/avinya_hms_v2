@@ -473,3 +473,84 @@ def test_12_department_crud_lifecycle(client, superuser_headers):
 
     del_res = client.delete(f"/v1/api/auth/departments/{dept_id}", headers=superuser_headers)
     assert del_res.status_code == 200
+
+def test_dep_02a_pilot_role_permission_baseline(multi_tenant_env):
+    """Approved pilot role templates are least-privilege and include required workflow grants."""
+    from sqlalchemy.orm import Session
+    from backend.domains.identity.models import Role
+
+    engine = multi_tenant_env["tenant_engines"]["hms_default"]
+    with Session(engine) as db:
+        roles = {role.code: role for role in db.query(Role).all()}
+        assert {
+            "ROLE_ADMIN", "ROLE_DOCTOR", "ROLE_RECEPTION", "ROLE_NURSE",
+            "ROLE_LAB_TECH", "ROLE_PHARMACIST", "ROLE_BILLING",
+            "ROLE_AUDITOR_READONLY",
+        }.issubset(roles)
+
+        def codes(role_code):
+            return {permission.code for permission in roles[role_code].permissions}
+
+        assert "clinical:read" in codes("ROLE_DOCTOR")
+        assert {"nursing:read", "nursing:write"}.issubset(codes("ROLE_NURSE"))
+        assert {"patients:read", "patients:write", "opd:read", "opd:write"}.issubset(codes("ROLE_RECEPTION"))
+        assert {"patients:read", "diagnostics:read", "diagnostics:write"}.issubset(codes("ROLE_LAB_TECH"))
+        assert "diagnostics:verify" not in codes("ROLE_LAB_TECH")
+        assert "billing:write" not in codes("ROLE_RECEPTION")
+        assert "clinical:write" not in codes("ROLE_RECEPTION")
+        assert "insurance:write" not in codes("ROLE_BILLING")
+        assert "payroll:read" not in codes("ROLE_AUDITOR_READONLY")
+        assert "config:read" in codes("ROLE_AUDITOR_READONLY")
+
+
+def test_dep_02a_existing_tenant_seed_upgrade_is_additive_and_idempotent(multi_tenant_env):
+    """Existing tenant seed adds approved baseline grants without replacing custom role grants."""
+    from sqlalchemy.orm import Session
+    from backend.core.seed import seed_universal_hospital_data
+    from backend.domains.identity.models import Permission, Role
+
+    engine = multi_tenant_env["tenant_engines"]["hms_default"]
+    with Session(engine) as db:
+        roles = {role.code: role for role in db.query(Role).all()}
+        permissions = {permission.code: permission for permission in db.query(Permission).all()}
+        for role_code, permission_codes in {
+            "ROLE_ADMIN": ["config:read"],
+            "ROLE_DOCTOR": ["clinical:read"],
+            "ROLE_NURSE": ["nursing:read", "nursing:write"],
+            "ROLE_AUDITOR_READONLY": ["config:read"],
+        }.items():
+            role = roles[role_code]
+            for permission_code in permission_codes:
+                permission = permissions[permission_code]
+                if permission in role.permissions:
+                    role.permissions.remove(permission)
+        roles["ROLE_DOCTOR"].permissions.append(permissions["system:execute"])
+        db.commit()
+
+        seed_universal_hospital_data(
+            db=db,
+            hospital_name="Avinya Default Hospital",
+            branch_code="HQ-HYD-01",
+            admin_email="admin@default.com",
+            admin_password="AdminPassword123!",
+        )
+        db.expire_all()
+        roles = {role.code: role for role in db.query(Role).all()}
+        doctor_codes = {permission.code for permission in roles["ROLE_DOCTOR"].permissions}
+        assert {"clinical:read", "system:execute"}.issubset(doctor_codes)
+        assert {"nursing:read", "nursing:write"}.issubset(
+            {permission.code for permission in roles["ROLE_NURSE"].permissions}
+        )
+        assert "config:read" in {permission.code for permission in roles["ROLE_ADMIN"].permissions}
+        assert "config:read" in {permission.code for permission in roles["ROLE_AUDITOR_READONLY"].permissions}
+        assert "ROLE_RECEPTION" in roles and "ROLE_LAB_TECH" in roles
+
+        role_count = db.query(Role).count()
+        seed_universal_hospital_data(
+            db=db,
+            hospital_name="Avinya Default Hospital",
+            branch_code="HQ-HYD-01",
+            admin_email="admin@default.com",
+            admin_password="AdminPassword123!",
+        )
+        assert db.query(Role).count() == role_count
