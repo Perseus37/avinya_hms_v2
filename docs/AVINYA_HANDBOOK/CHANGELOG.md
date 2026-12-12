@@ -1,5 +1,13 @@
 # Handbook Changelog
 
+## 1.9.0 — 2026-12-12
+- Add a charge-event and caller inventory covering OPD, IPD occupancy, diagnostics, surgery/OT/implants, blood bank, pharmacy, insurance settlement and generic RCM.
+- Identify competing IPD census/discharge and surgery operational/RCM charge paths that can duplicate the same billable components.
+- Record diagnostic parent-package versus task-level RCM overlap and the missing order-level duplicate guard.
+- Document pharmacy acquisition-cost versus patient selling-price risk and original-price return requirements.
+- Record ChargeCaptureEvent deletion/transaction-boundary concerns and direct invoice writers that bypass its event ledger.
+- Define proposed one-authority-per-source-event ownership, priority gaps and acceptance evidence before any schema or application work.
+
 ## 1.8.1 — 2026-12-12
 - Refine payer gap analysis after inspecting InsurancePreAuth and InsuranceClaim models/routes: existing encounter/diagnosis-linked preauthorization and invoice-level claim settlement are present.
 - Clarify remaining gaps in service/obligation scope, authorization validity/history, gate linkage, payer responsibility allocation and claim-to-receipt reconciliation.
