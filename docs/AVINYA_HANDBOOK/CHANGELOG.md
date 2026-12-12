@@ -1,5 +1,12 @@
 # Handbook Changelog
 
+## 1.11.0 — 2026-12-12
+- Expand charge-caller review across repository tree, Finance AP, Procurement, patient ward indents, integrations, workers and reporting.
+- Identify patient ward indent issue as an additional direct pharmacy invoice writer using inventory batch unit price and lacking an explicit request idempotency key.
+- Clarify separation of vendor/AP supplier payments from patient Billing receipts and obligations.
+- Record expanded writer/consumer register, CHG-015 and remaining exhaustive-call-graph limitations.
+
+
 ## 1.10.0 — 2026-12-12
 - Define the canonical internal charge-commit contract, including stable source-component identity, business uniqueness and request idempotency.
 - Specify immutable pricing snapshot linkage, tenant/branch/source validation, transaction ownership, retry/replay and conflict semantics.
