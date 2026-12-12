@@ -1,5 +1,12 @@
 # Handbook Changelog
 
+## 1.10.0 — 2026-12-12
+- Define the canonical internal charge-commit contract, including stable source-component identity, business uniqueness and request idempotency.
+- Specify immutable pricing snapshot linkage, tenant/branch/source validation, transaction ownership, retry/replay and conflict semantics.
+- Define invoice/ChargeCaptureEvent compatibility, append-only correction behavior, workflow-specific unresolved decisions and PostgreSQL acceptance tests.
+- Keep all application implementation, schema changes and legacy-path removal gated on owner/hospital approval and exhaustive caller revalidation.
+
+
 ## 1.9.0 — 2026-12-12
 - Add a charge-event and caller inventory covering OPD, IPD occupancy, diagnostics, surgery/OT/implants, blood bank, pharmacy, insurance settlement and generic RCM.
 - Identify competing IPD census/discharge and surgery operational/RCM charge paths that can duplicate the same billable components.
