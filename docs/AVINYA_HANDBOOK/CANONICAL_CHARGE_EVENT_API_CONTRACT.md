@@ -239,7 +239,7 @@ A pre-commit cancellation may cancel a quote or uncommitted command. A post-comm
 | IPD | Bed occupancy slices/intervals and approved extras | Single census/discharge authority; cutoff, partial day, transfers, leave/hold and tariff changes |
 | Diagnostics | Parent package or configured component tests | Catalog billable composition, repeat tests, cancellation and result-related charge policy |
 | Surgery | Procedure, OT duration and each approved implant/consumable | One completion authority, duration rounding, implant cost-versus-sale semantics |
-| Pharmacy | Dispensed medication/product quantity | Separate acquisition cost from patient sale tariff; return/refund lineage |
+| Pharmacy | Prescription dispense and patient ward-indent issue, each with stable dispense/issue occurrence and product component | Separate acquisition cost from patient sale tariff; both paths use the same canonical charge command and sale-price snapshot; return/refund lineage |
 | Blood bank | Issued component and separately approved processing services | Meaning of processing fee, component price and issue/reaction corrections |
 | Insurance | Payer adjudication/settlement movements against obligations | Map approved/settled payer responsibility to exact obligations; authorization is not receipt |
 
