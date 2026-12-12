@@ -1,5 +1,12 @@
 # Handbook Changelog
 
+## 1.8.0 — 2026-12-12
+- Define Billing as the single authority for charge obligations, invoices, receipts, allocations, deposits, refunds, reversals, balances and reconciliation.
+- Establish domain boundaries between operational source events, Pricing snapshots, Billing settlement facts, payer/RCM evidence and workflow gate decisions.
+- Add additive phased migration from invoice-centric balances to obligation/allocation-based settlement, preserving legacy IDs and compatibility projections.
+- Define idempotency scopes, financial invariants, pilot milestones and finance/clinical decisions required before schema implementation.
+- Explicitly avoid a parallel billing ledger, premature microservices and unapproved full general-ledger scope.
+
 ## 1.7.0 — 2026-12-12
 - Inventory existing invoice, receipt, discount, deposit, reversal and refund implementation against the payment obligation/gate target contract.
 - Record migration gaps for deleted receipt reversals, optional idempotency, invoice-centric balances, mutable deposit balances, discount mutation and missing explicit payer-authorization/gate evidence.
@@ -38,7 +45,7 @@
 - Add the shared configurable pricing, tariff and concession contract.
 - Record automatic, manual and authorized-override tariff selection.
 - Specify time-window, timezone, effective-date, rule-precedence and immutable price-snapshot requirements.
-- Record ADR-010 and pilot policy decisions that still require hospital/product-owner approval.
+- Record ADR-010 and pilot policy decisions that remain subject to hospital/product-owner approval.
 - Integrate pricing and tariff acceptance evidence into the pilot execution plan.
 - Add logical pricing data model, deterministic rule precedence and pricing evaluation diagrams.
 
