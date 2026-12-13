@@ -21,7 +21,7 @@ def normalize_identifier(kind: str, value: Any) -> str | None:
     if kind in {"mrn","uhid","abha","abha_address","phone","email","login","medical_registration","invoice","receipt","department_code","service_code","vendor_code"}:
         text = text.casefold()
     if kind in {"phone","medical_registration","invoice","receipt","mrn","uhid"}:
-        text = re.sub(r"[\\s()./-]+", "", text)
+        text = re.sub(r"[\s()./-]+", "", text)
     if kind == "phone":
         text = re.sub(r"[^+0-9]", "", text)
     return text or None
