@@ -307,7 +307,9 @@ def test_profiler_is_read_only_and_detects_synthetic_integrity_issues():
 
         # Effective table-write grants must be rejected even though the current
         # transaction is read-only; the profiler account itself must be read-only.
-        with admin_engine.connect().execution_options(
+        # Table privileges belong to the selected tenant database, not the
+        # maintenance database used to create cluster-level roles/databases.
+        with tenant_engine.connect().execution_options(
             isolation_level="AUTOCOMMIT"
         ) as connection:
             connection.exec_driver_sql(
@@ -324,7 +326,7 @@ def test_profiler_is_read_only_and_detects_synthetic_integrity_issues():
                     )
             finally:
                 transaction.rollback()
-        with admin_engine.connect().execution_options(
+        with tenant_engine.connect().execution_options(
             isolation_level="AUTOCOMMIT"
         ) as connection:
             connection.exec_driver_sql(
