@@ -30,7 +30,7 @@ def comparison_token(secret: bytes, batch_id: str, identifier_type: str, issuing
     if len(secret) < 32:
         raise AssessmentError("The comparison secret must contain at least 32 bytes.")
     fields = ("avinya-cca", batch_id, NORMALIZATION_VERSION, identifier_type, issuing_scope, normalized_value)
-    return hmac.new(secret, "\\x1f".join(fields).encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.new(secret, "\x1f".join(fields).encode("utf-8"), hashlib.sha256).hexdigest()
 
 def validate_identifier_config(item: dict[str, Any]) -> None:
     if any(not isinstance(item.get(k), str) or not item[k] for k in ("type","table","column")):
@@ -168,7 +168,7 @@ def run(args):
         ca.rollback(); ca.close()
     args.output.parent.mkdir(parents=True,exist_ok=True)
     tmp=args.output.with_suffix(args.output.suffix+".tmp")
-    tmp.write_text(json.dumps(report,indent=2,sort_keys=True)+"\\n",encoding="utf-8")
+    tmp.write_text(json.dumps(report,indent=2,sort_keys=True)+"\n",encoding="utf-8")
     os.chmod(tmp,0o600); tmp.replace(args.output)
     return report
 
