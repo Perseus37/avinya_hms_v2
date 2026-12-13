@@ -472,7 +472,7 @@ def _financial_profile(
     _check(
         checks,
         "FIN-001",
-        _status(issue_count == 0, warning=True),
+        "PASS" if issue_count == 0 else "BLOCKED",
         "Invoice arithmetic and available receipt/line-item reconciliations were profiled.",
         {
             "invoice_count": row_count,
@@ -543,6 +543,50 @@ def profile_connection(
     if identity["is_superuser"] or identity["bypasses_rls"]:
         raise ProfileError("Refusing to profile with a superuser or BYPASSRLS database role.")
 
+    write_privileges = connection.execute(
+        text(
+            """
+            SELECT
+                has_database_privilege(current_user, current_database(), 'CREATE')
+                    AS database_create,
+                has_schema_privilege(current_user, :schema_name, 'CREATE')
+                    AS schema_create,
+                EXISTS (
+                    SELECT 1
+                    FROM pg_class AS relation
+                    JOIN pg_namespace AS namespace
+                      ON namespace.oid = relation.relnamespace
+                    WHERE namespace.nspname = :schema_name
+                      AND relation.relkind IN ('r', 'p', 'v', 'm', 'f')
+                      AND (
+                          has_table_privilege(current_user, relation.oid, 'INSERT')
+                          OR has_table_privilege(current_user, relation.oid, 'UPDATE')
+                          OR has_table_privilege(current_user, relation.oid, 'DELETE')
+                          OR has_table_privilege(current_user, relation.oid, 'TRUNCATE')
+                      )
+                ) AS relation_write,
+                EXISTS (
+                    SELECT 1
+                    FROM pg_class AS sequence
+                    JOIN pg_namespace AS namespace
+                      ON namespace.oid = sequence.relnamespace
+                    WHERE namespace.nspname = :schema_name
+                      AND sequence.relkind = 'S'
+                      AND (
+                          has_sequence_privilege(current_user, sequence.oid, 'USAGE')
+                          OR has_sequence_privilege(current_user, sequence.oid, 'UPDATE')
+                      )
+                ) AS sequence_write
+            """
+        ),
+        {"schema_name": schema},
+    ).mappings().one()
+
+    if any(bool(value) for value in write_privileges.values()):
+        raise ProfileError(
+            "Refusing to profile because the database role has effective write or DDL privileges in the selected database/schema."
+        )
+
     checks: list[dict[str, Any]] = []
     _check(
         checks,
@@ -555,16 +599,15 @@ def profile_connection(
             "read_only": True,
             "role_is_superuser": bool(identity["is_superuser"]),
             "role_bypasses_rls": bool(identity["bypasses_rls"]),
-            "role_has_database_create": bool(identity["can_create_in_database"]),
         },
     )
-    if identity["can_create_in_database"]:
-        _check(
-            checks,
-            "DB-002",
-            "WARNING",
-            "The profiling role has database CREATE privilege; read-only transaction still prevents writes during this run.",
-        )
+    _check(
+        checks,
+        "DB-002",
+        "PASS",
+        "The effective database role has no detected database/schema DDL, table-write, or sequence-write privileges.",
+        {key: bool(value) for key, value in write_privileges.items()},
+    )
 
     tables, inventory = _schema_inventory(connection, schema, checks)
     revisions = _revision_profile(connection, tables)
