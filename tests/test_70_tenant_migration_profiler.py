@@ -276,9 +276,11 @@ def test_profiler_is_read_only_and_detects_synthetic_integrity_issues():
         with admin_engine.connect().execution_options(
             isolation_level="AUTOCOMMIT"
         ) as connection:
-            connection.exec_driver_sql(
-                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
-                "WHERE datname = :database_name AND pid <> pg_backend_pid()",
+            connection.execute(
+                text(
+                    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                    "WHERE datname = :database_name AND pid <> pg_backend_pid()"
+                ),
                 {"database_name": database_name},
             )
             connection.exec_driver_sql(f'DROP DATABASE IF EXISTS "{database_name}"')
