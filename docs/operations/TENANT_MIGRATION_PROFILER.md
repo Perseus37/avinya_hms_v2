@@ -13,7 +13,7 @@ It does not import application ORM models, Alembic migration helpers, control-pl
 3. Do not use a superuser, BYPASSRLS role, application owner, or production credential.
 4. Supply the exact expected database name. The tool refuses a database-name mismatch.
 5. Keep reports in an access-controlled local directory. They contain no patient names, phone numbers, addresses, ABHA values, clinical notes, credentials, or raw connection strings.
-6. The tool starts a read-only transaction, applies statement/lock/idle timeouts, then rolls the transaction back. PostgreSQL permissions remain the primary safety boundary.
+6. The tool starts a read-only transaction, applies statement/lock/idle timeouts, then rolls the transaction back. It also refuses roles with effective database/schema CREATE, table INSERT/UPDATE/DELETE/TRUNCATE, or sequence USAGE/UPDATE privileges in the selected database/schema. PostgreSQL permissions remain the primary safety boundary.
 
 Example role setup (run by a database administrator against a disposable test database; do not run this as part of the profiler):
 
@@ -60,7 +60,7 @@ Audit, consent, and retention results are table-presence indicators only. They d
 ## Validation
 
 Unit tests use in-memory SQLite only for pure aggregate helper behavior. PostgreSQL 17 acceptance must use disposable databases with synthetic data and verify:
-- the profiler rejects superuser and BYPASSRLS roles;
+- the profiler rejects superuser, BYPASSRLS, and roles with effective database/schema/table/sequence write privileges;
 - the selected database name is checked exactly;
 - read-only transaction mode is active;
 - attempted writes by the profiling role are rejected;
