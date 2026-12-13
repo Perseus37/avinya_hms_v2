@@ -4,6 +4,9 @@ from backend.scripts.profile_tenant_migration import (
     SOURCE_ID_RE,
     _duplicate_groups,
     _missing_count,
+    _identity_profile,
+    _foreign_key_profile,
+    _financial_profile,
     build_parser,
 )
 
@@ -59,6 +62,50 @@ def test_missing_identifier_profile_counts_null_and_empty_without_returning_valu
             ],
         )
         assert _missing_count(connection, users, "email") == 2
+    engine.dispose()
+
+
+def test_missing_expected_identity_columns_are_not_reported_as_pass():
+    engine = create_engine("sqlite://")
+    metadata = MetaData()
+    patients = Table(
+        "patients",
+        metadata,
+        Column("id", Integer, primary_key=True),
+        Column("mrn", String(50)),
+    )
+    metadata.create_all(engine)
+    checks = []
+    with engine.connect() as connection:
+        profile = _identity_profile(connection, {"patients": patients}, checks)
+    patient_check = next(item for item in checks if item["id"] == "IDENTITY-PATIENTS")
+    assert patient_check["status"] == "NOT_CHECKED"
+    assert "abha_number" in profile["patients"]["missing_columns"]
+    engine.dispose()
+
+
+def test_no_declared_foreign_keys_are_not_reported_as_pass():
+    engine = create_engine("sqlite://")
+    metadata = MetaData()
+    Table("patients", metadata, Column("id", Integer, primary_key=True))
+    metadata.create_all(engine)
+    checks = []
+    with engine.connect() as connection:
+        _foreign_key_profile(connection, {"patients": metadata.tables["patients"]}, "main", checks)
+    assert checks[0]["status"] == "NOT_CHECKED"
+    engine.dispose()
+
+
+def test_missing_financial_columns_are_reported_as_incomplete():
+    engine = create_engine("sqlite://")
+    metadata = MetaData()
+    invoices = Table("invoices", metadata, Column("id", Integer, primary_key=True))
+    metadata.create_all(engine)
+    checks = []
+    with engine.connect() as connection:
+        _financial_profile(connection, {"invoices": invoices}, checks)
+    assert checks[0]["status"] == "WARNING"
+    assert checks[0]["details"]["missing_invoice_columns"]
     engine.dispose()
 
 
