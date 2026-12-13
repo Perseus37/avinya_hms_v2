@@ -292,6 +292,11 @@ def _identity_profile(
         profile: dict[str, Any] = {"status": "PROFILED", "row_count": _safe_count_query(connection, table)}
         duplicates: dict[str, int] = {}
         missing: dict[str, int] = {}
+        missing_columns = [
+            column_name
+            for column_name in definition["identifiers"]
+            if column_name not in table.c
+        ]
         for column_name in definition["identifiers"]:
             if column_name not in table.c:
                 continue
@@ -300,17 +305,26 @@ def _identity_profile(
                 missing[column_name] = _missing_count(connection, table, column_name)
         profile["duplicate_groups"] = duplicates
         profile["missing_required"] = missing
+        profile["missing_columns"] = missing_columns
         result[table_name] = profile
         issue_count = sum(duplicates.values()) + sum(missing.values())
+        check_status = (
+            "NOT_CHECKED"
+            if missing_columns
+            else _status(issue_count == 0, warning=True)
+        )
         _check(
             checks,
             f"IDENTITY-{table_name.upper()}",
-            _status(issue_count == 0, warning=True),
-            "Identity identifier profile completed; only aggregate counts are reported.",
+            check_status,
+            "Identity identifier profile completed using aggregate counts only."
+            if not missing_columns
+            else "Some expected identity columns are absent; this profile is incomplete.",
             {
                 "row_count": profile["row_count"],
                 "duplicate_groups": duplicates,
                 "missing_required": missing,
+                "missing_columns": missing_columns,
             },
         )
     return result
@@ -374,11 +388,22 @@ def _foreign_key_profile(
             )
     blocked = sum(item.get("orphan_rows", 0) for item in findings)
     not_checked = sum(item.get("status") == "NOT_CHECKED" for item in findings)
+    relationship_status = (
+        "BLOCKED"
+        if blocked
+        else "NOT_CHECKED"
+        if not findings
+        else "WARNING"
+        if not_checked
+        else "PASS"
+    )
     _check(
         checks,
         "REL-001",
-        "BLOCKED" if blocked else ("WARNING" if not_checked else "PASS"),
-        "Declared foreign-key relationships were checked where supported.",
+        relationship_status,
+        "Declared foreign-key relationships were checked where supported."
+        if findings
+        else "No declared foreign-key relationships were found; relationship integrity could not be assessed.",
         {
             "foreign_key_count": len(findings),
             "orphan_rows": blocked,
@@ -407,7 +432,8 @@ def _financial_profile(
         "amount_paid_paise",
         "tax_amount_paise",
     }
-    if required_columns.issubset(invoices.c.keys()):
+    missing_invoice_columns = sorted(required_columns - set(invoices.c.keys()))
+    if not missing_invoice_columns:
         total = invoices.c.total_amount_paise
         discount = invoices.c.discount_amount_paise
         paid = invoices.c.amount_paid_paise
@@ -469,16 +495,32 @@ def _financial_profile(
     result["receipt_total_exceeds_invoice_paid_count"] = receipt_overage
 
     issue_count = sum(invoice_issues.values()) + (line_item_mismatches or 0) + (receipt_overage or 0)
+    incomplete_checks: list[str] = []
+    if missing_invoice_columns:
+        incomplete_checks.append("invoice_arithmetic_required_columns_missing")
+    if line_item_mismatches is None:
+        incomplete_checks.append("invoice_line_item_reconciliation_unavailable")
+    if receipt_overage is None:
+        incomplete_checks.append("receipt_reconciliation_unavailable")
+    financial_status = (
+        "BLOCKED"
+        if issue_count
+        else "WARNING"
+        if incomplete_checks
+        else "PASS"
+    )
     _check(
         checks,
         "FIN-001",
-        "PASS" if issue_count == 0 else "BLOCKED",
+        financial_status,
         "Invoice arithmetic and available receipt/line-item reconciliations were profiled.",
         {
             "invoice_count": row_count,
             "invoice_arithmetic_issues": invoice_issues,
+            "missing_invoice_columns": missing_invoice_columns,
             "invoice_line_total_mismatch_count": line_item_mismatches,
             "receipt_total_exceeds_invoice_paid_count": receipt_overage,
+            "incomplete_checks": incomplete_checks,
         },
     )
     return result
