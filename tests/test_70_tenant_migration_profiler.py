@@ -371,7 +371,9 @@ def test_profiler_is_read_only_and_detects_synthetic_integrity_issues():
             assert sequence_after == sequence_before
             assert revision_after == "synthetic_rev_01"
 
-        with admin_engine.connect() as connection:
+        # Use the superuser against the tenant database so the expected-
+        # database guard does not mask the superuser privilege check.
+        with tenant_engine.connect() as connection:
             transaction = connection.begin()
             try:
                 with pytest.raises(ProfileError, match="superuser"):
