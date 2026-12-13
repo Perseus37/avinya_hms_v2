@@ -293,7 +293,12 @@ def test_profiler_is_read_only_and_detects_synthetic_integrity_issues():
             assert sensitive_sentinel not in serialized_report
         assert report["identity"]["patients"]["duplicate_groups"]["mrn"] == 1
         assert report["identity"]["patients"]["duplicate_groups"]["abha_number"] == 1
-        assert report["relationships"]["foreign_keys"]["foreign_keys"][0]["orphan_rows"] == 1
+        orphan_finding = next(
+            item
+            for item in report["relationships"]["foreign_keys"]["foreign_keys"]
+            if item.get("constraint") == "fk_child_probe_parent"
+        )
+        assert orphan_finding["orphan_rows"] == 1
         assert report["financial"]["invoice_arithmetic"]["paid_exceeds_net"] == 1
         assert report["financial"]["invoice_line_total_mismatch_count"] == 1
         assert report["financial"]["receipt_total_exceeds_invoice_paid_count"] == 1
