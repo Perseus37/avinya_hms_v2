@@ -295,7 +295,7 @@ def test_profiler_is_read_only_and_detects_synthetic_integrity_issues():
         assert report["identity"]["patients"]["duplicate_groups"]["abha_number"] == 1
         orphan_finding = next(
             item
-            for item in report["relationships"]["foreign_keys"]["foreign_keys"]
+            for item in report["relationships"]["foreign_keys"]
             if item.get("constraint") == "fk_child_probe_parent"
         )
         assert orphan_finding["orphan_rows"] == 1
