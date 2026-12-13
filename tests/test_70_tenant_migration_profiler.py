@@ -253,6 +253,24 @@ def test_profiler_is_read_only_and_detects_synthetic_integrity_issues():
 
         profile_url = tenant_url.set(username=role_name, password=password)
         profile_engine = create_engine(profile_url)
+        with tenant_engine.connect() as connection:
+            sequence_before = connection.execute(
+                text(
+                    "SELECT last_value FROM pg_sequences "
+                    "WHERE schemaname = 'public' AND sequencename = 'patients_id_seq'"
+                )
+            ).scalar_one()
+        with profile_engine.connect() as connection:
+            transaction = connection.begin()
+            try:
+                with pytest.raises(ProfileError, match="does not match"):
+                    profile_connection(
+                        connection,
+                        source_id="synthetic-branch",
+                        expected_database="not_the_selected_database",
+                    )
+            finally:
+                transaction.rollback()
         with profile_engine.connect() as connection:
             transaction = connection.begin()
             try:
@@ -269,6 +287,10 @@ def test_profiler_is_read_only_and_detects_synthetic_integrity_issues():
                 transaction.rollback()
 
         assert report["safety"]["read_only_transaction"] is True
+        import json
+        serialized_report = json.dumps(report)
+        for sensitive_sentinel in ("MRN-X", "ABHA-X", "ABHA-ADDR-X", "a@example.invalid", "DOC-X", "REG-X"):
+            assert sensitive_sentinel not in serialized_report
         assert report["identity"]["patients"]["duplicate_groups"]["mrn"] == 1
         assert report["identity"]["patients"]["duplicate_groups"]["abha_number"] == 1
         assert report["relationships"]["foreign_keys"]["foreign_keys"][0]["orphan_rows"] == 1
@@ -328,8 +350,19 @@ def test_profiler_is_read_only_and_detects_synthetic_integrity_issues():
             patient_count = connection.execute(
                 text("SELECT COUNT(*) FROM patients")
             ).scalar_one()
+            sequence_after = connection.execute(
+                text(
+                    "SELECT last_value FROM pg_sequences "
+                    "WHERE schemaname = 'public' AND sequencename = 'patients_id_seq'"
+                )
+            ).scalar_one()
+            revision_after = connection.execute(
+                text("SELECT version_num FROM alembic_version")
+            ).scalar_one()
             assert forbidden_table == 0
             assert patient_count == 2
+            assert sequence_after == sequence_before
+            assert revision_after == "synthetic_rev_01"
 
         with admin_engine.connect() as connection:
             transaction = connection.begin()
