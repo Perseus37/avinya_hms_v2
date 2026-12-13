@@ -124,6 +124,7 @@ def _schema_inventory(
         unique_constraints = inspector.get_unique_constraints(name, schema=schema) or []
         indexes = inspector.get_indexes(name, schema=schema) or []
         foreign_keys = inspector.get_foreign_keys(name, schema=schema) or []
+        check_constraints = inspector.get_check_constraints(name, schema=schema) or []
         inventory["tables"].append(
             {
                 "name": name,
@@ -135,6 +136,10 @@ def _schema_inventory(
                         "columns": item.get("column_names") or [],
                     }
                     for item in unique_constraints
+                ],
+                "check_constraints": [
+                    {"name": item.get("name"), "sqltext": item.get("sqltext")}
+                    for item in check_constraints
                 ],
                 "indexes": [
                     {
@@ -595,7 +600,7 @@ def profile_connection(
         "safety": {
             "read_only_transaction": True,
             "source_database_modified": False,
-            "production_database_accessed": False,
+            "production_access_status": "NOT_DETERMINED_BY_TOOL",
             "phi_exported": False,
         },
         "schema_revision": revisions,
