@@ -231,6 +231,32 @@ def test_profiler_is_read_only_and_detects_synthetic_integrity_issues():
         assert report["schema_revision"]["revisions"] == ["synthetic_rev_01"]
         assert report["safety"]["production_access_status"] == "NOT_DETERMINED_BY_TOOL"
 
+        # Effective table-write grants must be rejected even though the current
+        # transaction is read-only; the profiler account itself must be read-only.
+        with admin_engine.connect().execution_options(
+            isolation_level="AUTOCOMMIT"
+        ) as connection:
+            connection.exec_driver_sql(
+                f'GRANT INSERT ON TABLE patients TO "{role_name}"'
+            )
+        with profile_engine.connect() as connection:
+            transaction = connection.begin()
+            try:
+                with pytest.raises(ProfileError, match="write or DDL privileges"):
+                    profile_connection(
+                        connection,
+                        source_id="synthetic-branch",
+                        expected_database=database_name,
+                    )
+            finally:
+                transaction.rollback()
+        with admin_engine.connect().execution_options(
+            isolation_level="AUTOCOMMIT"
+        ) as connection:
+            connection.exec_driver_sql(
+                f'REVOKE INSERT ON TABLE patients FROM "{role_name}"'
+            )
+
         bypass_url = tenant_url.set(username=bypass_role_name, password=bypass_password)
         bypass_engine = create_engine(bypass_url)
         with bypass_engine.connect() as connection:
