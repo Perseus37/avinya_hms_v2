@@ -55,9 +55,6 @@ class GovernanceTests(unittest.TestCase):
             with self.assertRaises(AssessmentError): load_secret(p)
             os.chmod(p,0o600); self.assertEqual(len(load_secret(p)),32)
 
-if __name__=="__main__": unittest.main()
-
-
 class PostgreSQLSyntheticIntegrationTests(unittest.TestCase):
     @unittest.skipUnless(
         os.getenv("RUN_POSTGRES17_INTEGRATION") == "1" and os.getenv("POSTGRES17_TEST_URL"),
@@ -180,3 +177,7 @@ class PostgreSQLSyntheticIntegrationTests(unittest.TestCase):
             except Exception:
                 pass
 
+
+
+if __name__ == "__main__":
+    unittest.main()
